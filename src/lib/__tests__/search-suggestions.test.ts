@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getDecisionSearchSuggestions, getLocalSearchSuggestionsFromChurches } from "@/lib/search-suggestions";
+import { getDecisionSearchSuggestions, getLocalSearchSuggestionsFromChurches, tidySuggestionSubtitle } from "@/lib/search-suggestions";
 import type { ChurchConfig } from "@/types/gospel";
 
 function church(input: Partial<ChurchConfig> & Pick<ChurchConfig, "slug" | "name">): ChurchConfig {
@@ -350,5 +350,22 @@ describe("search suggestions", () => {
 
     expect(results).toHaveLength(3);
     expect(results.map((item) => item.href)).toContain("/guides/church-fit-quiz");
+  });
+});
+
+describe("tidySuggestionSubtitle", () => {
+  it("drops a country the location already ends with", () => {
+    expect(tidySuggestionSubtitle("Sydney, New South Wales, Australia, Australia")).toBe("Sydney, New South Wales, Australia");
+    expect(tidySuggestionSubtitle("Paris, France")).toBe("Paris, France");
+    expect(tidySuggestionSubtitle("  ")).toBeUndefined();
+    expect(tidySuggestionSubtitle(null)).toBeUndefined();
+  });
+
+  it("is applied to local suggestions", () => {
+    const results = getLocalSearchSuggestionsFromChurches(
+      [church({ slug: "hillsong-sydney", name: "Hillsong Sydney", location: "Sydney, New South Wales, Australia", country: "Australia" })],
+      "hillsong",
+    );
+    expect(results[0]?.subtitle).toBe("Sydney, New South Wales, Australia");
   });
 });

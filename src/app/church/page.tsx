@@ -434,7 +434,7 @@ export default async function ChurchIndexPage({ searchParams }: ChurchIndexPageP
             {filters.hasServiceTimes ? <input type="hidden" name="serviceTimes" value="1" /> : null}
             {filters.hasMusic ? <input type="hidden" name="music" value="1" /> : null}
 
-            <div className="flex items-center gap-2 rounded-full border border-rose-gold/[0.18] bg-white p-2 pl-5 shadow-[0_12px_40px_rgba(59,42,34,0.08)] sm:pl-6">
+            <div className="relative flex items-center gap-2 rounded-full border border-rose-gold/[0.18] bg-white p-2 pl-5 shadow-[0_12px_40px_rgba(59,42,34,0.08)] sm:pl-6">
               <svg className="shrink-0 text-rose-gold" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="11" cy="11" r="7" />
                 <path d="M21 21l-4.5-4.5" />
@@ -452,8 +452,8 @@ export default async function ChurchIndexPage({ searchParams }: ChurchIndexPageP
                   serviceTimes: filters.hasServiceTimes ? "1" : undefined,
                   music: filters.hasMusic ? "1" : undefined,
                 }}
-                containerClassName="relative min-w-0 flex-1"
-                inputClassName="w-full bg-transparent px-3 py-3 text-base text-espresso outline-none placeholder:text-warm-brown/50 sm:py-4"
+                containerClassName="min-w-0 flex-1"
+                inputClassName="bg-transparent px-3 py-3 text-base text-espresso outline-none placeholder:text-warm-brown/50 sm:py-4"
               />
               <button
                 type="submit"

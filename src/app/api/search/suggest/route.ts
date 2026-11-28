@@ -20,6 +20,15 @@ function readLimit(value: string | null): number {
   return Math.min(SEARCH_SUGGEST_MAX_LIMIT, Math.max(1, parsed));
 }
 
+// People type "paris chur" on their way to "paris church". Finish the word so
+// the place answer is already there while they type.
+function completePartialChurchWord(query: string): string {
+  const words = query.split(" ");
+  const last = words[words.length - 1] ?? "";
+  if (words.length < 2 || last.length < 2 || last === "church" || last === "churches") return query;
+  return "churches".startsWith(last) ? [...words.slice(0, -1), "church"].join(" ") : query;
+}
+
 // "karismatiska kyrkor i stokholm" → "Charismatic churches in Stockholm · 14 churches",
 // linking to the directory, which applies the same interpretation.
 async function interpretedSearchSuggestion(query: string): Promise<SearchSuggestion | null> {
@@ -57,7 +66,7 @@ export async function GET(request: NextRequest) {
 
   const [churchSuggestions, interpreted] = await Promise.all([
     getChurchSearchSuggestions(query, limit),
-    interpretedSearchSuggestion(query).catch(() => null),
+    interpretedSearchSuggestion(completePartialChurchWord(query)).catch(() => null),
   ]);
   const suggestions = interpreted ? [interpreted, ...churchSuggestions].slice(0, limit) : churchSuggestions;
 

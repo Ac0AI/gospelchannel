@@ -30,48 +30,51 @@ export function HomeHero({ churchCountLabel }: Props) {
   }
 
   // min-height, not height: the search answer panel grows the hero when it opens.
+  // Only the background clips; the search suggestions may hang below the hero.
   return (
-    <section className="relative flex min-h-[560px] flex-col overflow-hidden sm:min-h-[680px] lg:min-h-[760px]">
-      {/* Rotating background images */}
-      {HERO_SLIDES.map((slide, i) => {
-        const shouldRender = i === 0 || showAll;
-        return (
-          <div
-            key={slide.avif}
-            aria-hidden="true"
-            className="absolute inset-0"
-            style={{
-              opacity: i === idx ? 1 : 0,
-              transform: i === idx ? "scale(1.02)" : "scale(1)",
-              transition: "opacity 1.4s ease, transform 7s ease",
-            }}
-          >
-            {shouldRender && (
-              <picture>
-                <source srcSet={slide.avif} type="image/avif" />
-                <img
-                  src={slide.webp}
-                  alt=""
-                  loading={i === 0 ? "eager" : "lazy"}
-                  fetchPriority={i === 0 ? "high" : "low"}
-                  decoding="async"
-                  className="absolute inset-0 h-full w-full object-cover object-center"
-                />
-              </picture>
-            )}
-          </div>
-        );
-      })}
+    <section className="relative flex min-h-[560px] flex-col sm:min-h-[680px] lg:min-h-[760px]">
+      <div aria-hidden="true" className="absolute inset-0 overflow-hidden">
+        {/* Rotating background images */}
+        {HERO_SLIDES.map((slide, i) => {
+          const shouldRender = i === 0 || showAll;
+          return (
+            <div
+              key={slide.avif}
+              aria-hidden="true"
+              className="absolute inset-0"
+              style={{
+                opacity: i === idx ? 1 : 0,
+                transform: i === idx ? "scale(1.02)" : "scale(1)",
+                transition: "opacity 1.4s ease, transform 7s ease",
+              }}
+            >
+              {shouldRender && (
+                <picture>
+                  <source srcSet={slide.avif} type="image/avif" />
+                  <img
+                    src={slide.webp}
+                    alt=""
+                    loading={i === 0 ? "eager" : "lazy"}
+                    fetchPriority={i === 0 ? "high" : "low"}
+                    decoding="async"
+                    className="absolute inset-0 h-full w-full object-cover object-center"
+                  />
+                </picture>
+              )}
+            </div>
+          );
+        })}
 
-      {/* Cinematic vertical gradient */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-0"
-        style={{
-          background:
-            "linear-gradient(180deg, rgba(20,12,8,0.55) 0%, rgba(20,12,8,0.25) 35%, rgba(20,12,8,0.55) 75%, rgba(20,12,8,0.85) 100%)",
-        }}
-      />
+        {/* Cinematic vertical gradient */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(20,12,8,0.55) 0%, rgba(20,12,8,0.25) 35%, rgba(20,12,8,0.55) 75%, rgba(20,12,8,0.85) 100%)",
+          }}
+        />
+      </div>
 
       {/* Hero content */}
       <div className="relative z-[2] flex flex-1 flex-col items-center justify-center px-5 pb-16 pt-24 text-center sm:px-12 sm:pt-28">

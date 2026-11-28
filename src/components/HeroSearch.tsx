@@ -52,7 +52,7 @@ export function HeroSearch({ variant = "hero" }: Props) {
       <form
         role="search"
         onSubmit={handleSubmit}
-        className={`group/search mx-auto flex max-w-xl items-center gap-0 rounded-full border transition-colors ${
+        className={`group/search relative mx-auto flex max-w-xl items-center gap-0 rounded-full border transition-colors ${
           isHero
             ? "border-white/20 bg-white/15 backdrop-blur-sm focus-within:border-white/40"
             : "border-espresso/12 bg-white shadow-sm focus-within:border-rose-gold focus-within:shadow-md"
@@ -82,9 +82,10 @@ export function HeroSearch({ variant = "hero" }: Props) {
               variant,
             });
           }}
-          containerClassName="relative min-w-0 flex-1"
+          containerClassName="min-w-0 flex-1"
+          clearButtonClassName={isHero ? "text-white/60 hover:text-white" : undefined}
           placeholder="City, church, or a question…"
-          inputClassName={`w-full bg-transparent py-4 pl-3 pr-2 text-base outline-none ${
+          inputClassName={`bg-transparent py-4 pl-3 pr-2 text-base outline-none ${
             isHero
               ? "text-white placeholder:text-white/50"
               : "text-espresso placeholder:text-warm-brown/45"

@@ -691,13 +691,29 @@ function getLimit(value?: number): number {
   return Math.min(SEARCH_SUGGEST_MAX_LIMIT, Math.max(1, Math.floor(value)));
 }
 
+// The stored subtitle is location + country, and some locations already end
+// with the country ("Sydney, New South Wales, Australia, Australia").
+export function tidySuggestionSubtitle(value: string | null | undefined): string | undefined {
+  const parts = (value ?? "").split(",").map((part) => part.trim()).filter(Boolean);
+  const tidy = parts.filter((part, index) => index === 0 || part.toLowerCase() !== parts[index - 1].toLowerCase());
+  return tidy.length ? tidy.join(", ") : undefined;
+}
+
+// "paris" is the city key of churches in Paris, France and in Paris, Texas.
+// Returns "paris|france" when the row matched on its own city, else null.
+function cityMatchPlace(row: { subtitle: string | null }, key: string): string | null {
+  const parts = (row.subtitle ?? "").split(",").map((part) => part.trim()).filter(Boolean);
+  if (parts.length === 0 || normalizeSuggestionQuery(parts[0]) !== key) return null;
+  return normalizeSuggestionQuery(`${parts[0]}|${parts[parts.length - 1]}`);
+}
+
 function mapRowToSuggestion(row: SearchSuggestionRow): ChurchSearchSuggestion | null {
   if (row.target_type !== "church") return null;
   return {
     id: row.target_id,
     type: "church",
     title: row.title,
-    subtitle: row.subtitle ?? undefined,
+    subtitle: tidySuggestionSubtitle(row.subtitle),
     slug: row.slug,
     href: `/church/${encodeURIComponent(row.slug)}`,
   };
@@ -749,11 +765,28 @@ async function getDatabaseSuggestions(query: string, limit: number): Promise<Chu
         ORDER BY bm25(search_suggestions_trigrams), s.popularity DESC
         LIMIT $2`, [grams.map(quoteMatch).join(" OR "), candidateLimit]) as Candidate[]
     : [];
-  const candidates = [...prefixRows, ...fuzzyRows].flatMap((row) => {
+  const matched = [...prefixRows, ...fuzzyRows].flatMap((row) => {
     const key = normalizeSuggestionQuery(row.search_key);
     const rank = key === query ? 0 : key.startsWith(query) || prefixes.includes(key) ? 1 : fuzzyWordMatch(key, query) ? 2 : null;
-    return rank === null ? [] : [{ row, rank, keyLength: key.length }];
-  }).sort((a, b) => a.rank - b.rank || b.row.popularity - a.row.popularity || a.keyLength - b.keyLength || a.row.title.localeCompare(b.row.title));
+    return rank === null ? [] : [{ row, rank, keyLength: key.length, place: cityMatchPlace(row, key) }];
+  });
+  // Popularity alone interleaves Paris, France with Paris, Texas. The place
+  // with the most matching churches is nearly always the one meant, so its
+  // churches come first; name matches keep their popularity order.
+  const placeChurches = new Map<string, Set<string>>();
+  for (const { row, place } of matched) {
+    if (!place) continue;
+    const ids = placeChurches.get(place) ?? new Set<string>();
+    ids.add(row.target_id);
+    placeChurches.set(place, ids);
+  }
+  const placeSize = (place: string | null) => (place ? placeChurches.get(place)?.size ?? 0 : 0);
+  const candidates = matched.sort((a, b) =>
+    a.rank - b.rank
+    || placeSize(b.place) - placeSize(a.place)
+    || b.row.popularity - a.row.popularity
+    || a.keyLength - b.keyLength
+    || a.row.title.localeCompare(b.row.title));
   const seen = new Set<string>();
   return candidates.flatMap(({ row }) => {
     const key = `${row.target_type}:${row.target_id}`;
@@ -847,14 +880,14 @@ export function getLocalSearchSuggestionsFromChurches(
         (church.verifiedAt ? 20 : 0) +
         (church.headerImage || church.logo ? 8 : 0);
 
-      const subtitle = [church.location, church.country].filter(Boolean).join(", ");
+      const subtitle = tidySuggestionSubtitle([church.location, church.country].filter(Boolean).join(", "));
 
       return {
         suggestion: {
           id: church.slug,
           type: "church" as const,
           title: church.name,
-          subtitle: subtitle || undefined,
+          subtitle,
           slug: church.slug,
           href: `/church/${encodeURIComponent(church.slug)}`,
         },
