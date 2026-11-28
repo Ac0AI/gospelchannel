@@ -21,6 +21,11 @@ function getOwnMediaPath(src: string): string | undefined {
   return src.slice(MEDIA_BASE_URL.length) || "/";
 }
 
+/** True for images in our own R2 bucket, which Cloudflare can resize. */
+export function isOwnMediaUrl(src: string): boolean {
+  return src.startsWith(`${MEDIA_BASE_URL}/`);
+}
+
 export function devMediaImage(src: string): string {
   if (!IS_DEVELOPMENT) return src;
 

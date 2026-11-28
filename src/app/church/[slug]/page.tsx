@@ -772,6 +772,8 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
           <HeroImage
             src={heroImage}
             fallbackSrcs={heroImageCandidates.slice(1)}
+            loading="eager"
+            fetchPriority="high"
             className={
               heroIsVideoThumb
                 ? "absolute inset-0 h-full w-full scale-105 object-cover object-[center_35%] saturate-[0.85] contrast-[1.05] opacity-80"
@@ -837,6 +839,9 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
           {churchLogo && (
             <HeroImage
               src={churchLogo}
+              loading="eager"
+              sizes="64px"
+              widths={[128]}
               fallbackSrcs={[
                 (mergedProfile.logoUrl as string | undefined) || "",
                 enrichment?.logoImageUrl || "",
@@ -1048,6 +1053,7 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
                   <HeroImage
                     src={aboutImage}
                     fallbackSrcs={heroImageCandidates}
+                    sizes="(min-width: 1180px) 1100px, calc(100vw - 40px)"
                     className="absolute inset-0 h-full w-full object-cover"
                   />
                 </div>
@@ -1058,7 +1064,12 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
               <div className="mx-auto mt-4 grid max-w-[1100px] grid-cols-2 gap-4 sm:grid-cols-4">
                 {galleryStrip.map((src) => (
                   <div key={src} className="relative aspect-square overflow-hidden rounded-lg shadow-[0_16px_40px_-16px_rgba(59,42,34,0.35)]">
-                    <HeroImage src={src} className="absolute inset-0 h-full w-full object-cover" />
+                    <HeroImage
+                      src={src}
+                      sizes="(min-width: 1180px) 260px, (min-width: 640px) 25vw, 50vw"
+                      widths={[320, 480, 640]}
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
                   </div>
                 ))}
               </div>
@@ -1345,6 +1356,7 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
                     <HeroImage
                       src={expectImage}
                       fallbackSrcs={heroImageCandidates}
+                      sizes="(min-width: 1024px) 50vw, 100vw"
                       className="absolute inset-0 h-full w-full object-cover"
                     />
                     <div
