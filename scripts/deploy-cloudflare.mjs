@@ -1,9 +1,18 @@
 import { spawn, spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { createServer } from "node:net";
+import { dirname, join } from "node:path";
 import { loadLocalEnv } from "./lib/local-env.mjs";
 
 const ROOT = process.cwd();
 loadLocalEnv(ROOT);
+
+// Wrangler körs direkt med node när utdata ska tolkas. Under `pnpm run deploy`
+// skriver en inre `pnpm exec` arbetsytevarningar till stdout före JSON:en
+// ("Unsupported engine" från föräldramappen), och då gick JSON.parse sönder.
+const require = createRequire(import.meta.url);
+const wranglerPackageJson = require.resolve("wrangler/package.json");
+const WRANGLER_BIN = join(dirname(wranglerPackageJson), require(wranglerPackageJson).bin.wrangler);
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://gospelchannel.com").replace(/\/+$/, "");
 const DEFAULT_WARM_PATHS = [
@@ -310,20 +319,26 @@ async function localCheckBeforeTraffic() {
 }
 
 // Den version som har trafik nu, så att en trasig deploy kan rullas tillbaka.
-function activeVersionId() {
-  const result = spawnSync("pnpm", ["exec", "wrangler", "deployments", "list", "--json"], {
-    cwd: ROOT,
-    encoding: "utf8",
-    env: process.env,
-  });
-  try {
-    const deployments = JSON.parse(result.stdout);
-    const latest = Array.isArray(deployments) ? deployments.at(-1) : null;
-    const versions = [...(latest?.versions ?? [])].sort((a, b) => b.percentage - a.percentage);
-    return versions[0]?.version_id ?? null;
-  } catch {
-    return null;
+async function activeVersionId() {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const result = spawnSync(process.execPath, [WRANGLER_BIN, "deployments", "list", "--json"], {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: process.env,
+    });
+    try {
+      const deployments = JSON.parse(result.stdout);
+      const latest = Array.isArray(deployments) ? deployments.at(-1) : null;
+      const versions = [...(latest?.versions ?? [])].sort((a, b) => b.percentage - a.percentage);
+      if (versions[0]?.version_id) return versions[0].version_id;
+    } catch {
+      // loggas nedan
+    }
+    const detail = (result.error?.message || result.stderr || result.stdout || "").trim().slice(-800);
+    console.warn(`[deploy] wrangler deployments list, försök ${attempt}/3 (exit ${result.status}): ${detail || "inget svar"}`);
+    if (attempt < 3) await sleep(5000);
   }
+  return null;
 }
 
 // Kontrollerar livesajten efter deployen och rullar automatiskt tillbaka till
@@ -398,7 +413,7 @@ if (process.argv.slice(2).includes("--check-only")) {
   process.exit(0);
 }
 
-const previousVersionId = activeVersionId();
+const previousVersionId = await activeVersionId();
 if (!previousVersionId) {
   console.error("[deploy] Hittade inte den aktiva versionen (wrangler deployments list), så en trasig deploy kan inte rullas tillbaka. Avbryter.");
   process.exit(1);
