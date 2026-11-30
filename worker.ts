@@ -32,6 +32,12 @@ const HOME_EDGE_CACHE_NAME = "gospelchannel-home-v3";
 // ~65k slugs × ~10 D1 queries each) into background revalidations.
 const HTML_EDGE_CACHE_TTL_SECONDS = 86400;
 const HTML_EDGE_CACHE_SWR_SECONDS = 604800;
+// Short edge TTL for public church profiles: fast ~100 ms edge hits for
+// crawlers and visitors, while owner corrections propagate globally within
+// 10 min (logged-in owners bypass edge cache via AUTH_COOKIE_PATTERN and see
+// their revalidated edit immediately).
+const PROFILE_EDGE_CACHE_TTL_SECONDS = 600;
+const PROFILE_EDGE_CACHE_SWR_SECONDS = 86400;
 const AUTH_COOKIE_PATTERN = /(?:^|;\s*)(?:better-auth|session|auth)/i;
 
 // Edge caches must not survive a deploy: cached HTML references build-hashed
@@ -143,64 +149,115 @@ function shouldEdgeCache(response: Response): boolean {
   return cacheControl.includes("public") && !cacheControl.includes("no-store");
 }
 
-function isHtmlCacheableRequest(request: Request): boolean {
-  if (request.method !== "GET") return false;
+const NON_PROFILE_CHURCH_TOP_SEGMENTS = new Set([
+  "city",
+  "country",
+  "style",
+  "denomination",
+  "suggest",
+  "best-worship-churches",
+  "charismatic-churches-in-london",
+  "churches-with-service-times",
+  "churches-with-worship-music",
+  "english-speaking-churches",
+  "english-speaking-churches-in-zurich",
+  "family-friendly-churches",
+]);
 
-  // Skip authenticated users (admin views, claim flows)
+function isChurchProfilePath(pathname: string): boolean {
+  const match = /^\/church\/([^/]+)$/.exec(pathname);
+  return Boolean(match && !NON_PROFILE_CHURCH_TOP_SEGMENTS.has(match[1]!));
+}
+
+function getHtmlEdgeCachePolicy(request: Request): { ttl: number; swr: number } | null {
+  if (request.method !== "GET") return null;
+
+  // Skip authenticated users (admin views, claim flows, verified church owners
+  // verifying their edits immediately against Next's revalidated ISR cache).
   const cookieHeader = request.headers.get("cookie") ?? "";
-  if (AUTH_COOKIE_PATTERN.test(cookieHeader)) return false;
+  if (AUTH_COOKIE_PATTERN.test(cookieHeader)) return null;
 
   // Skip Next.js RSC client-side navigation payloads
-  if (request.headers.get("rsc")) return false;
-  if (request.headers.get("next-router-state-tree")) return false;
-  if (request.headers.get("next-router-prefetch")) return false;
-  if (request.headers.get("next-router-segment-prefetch")) return false;
+  if (request.headers.get("rsc")) return null;
+  if (request.headers.get("next-router-state-tree")) return null;
+  if (request.headers.get("next-router-prefetch")) return null;
+  if (request.headers.get("next-router-segment-prefetch")) return null;
 
   const { pathname } = new URL(request.url);
 
   // Sitemaps have their own edge cache
-  if (pathname === "/sitemap.xml" || pathname.startsWith("/sitemap-chunk/")) return false;
+  if (pathname === "/sitemap.xml" || pathname.startsWith("/sitemap-chunk/")) return null;
 
-  // Static content pages
+  const longTtl = { ttl: HTML_EDGE_CACHE_TTL_SECONDS, swr: HTML_EDGE_CACHE_SWR_SECONDS };
+
+  // Static & flagship SEO/AEO content pages
   if (
     pathname === "/" ||
     pathname === "/about" ||
     pathname === "/for-churches" ||
     pathname === "/contact" ||
-    pathname === "/privacy"
+    pathname === "/privacy" ||
+    pathname === "/terms" ||
+    pathname === "/church-near-me" ||
+    pathname === "/worship-songs-2026" ||
+    pathname === "/worship-by-denomination" ||
+    pathname === "/european-church-tech-2026" ||
+    pathname === "/websites" ||
+    pathname === "/compare" ||
+    pathname === "/network" ||
+    pathname === "/for"
   ) {
-    return true;
+    return longTtl;
   }
-  if (pathname.startsWith("/guides")) return true;
-
-  // Church directory + facet listings (read searchParams → otherwise force-dynamic)
-  if (pathname === "/church") return true;
   if (
+    pathname.startsWith("/guides") ||
+    pathname.startsWith("/compare/") ||
+    pathname.startsWith("/network/") ||
+    pathname.startsWith("/alternatives/") ||
+    pathname.startsWith("/for/")
+  ) {
+    return longTtl;
+  }
+
+  // Church directory, facet hubs & curated collection pages
+  if (
+    pathname === "/church" ||
+    pathname === "/church/city" ||
+    pathname === "/church/country" ||
+    pathname === "/church/style" ||
+    pathname === "/church/denomination" ||
     pathname.startsWith("/church/country/") ||
     pathname.startsWith("/church/city/") ||
     pathname.startsWith("/church/style/") ||
     pathname.startsWith("/church/denomination/")
   ) {
-    return true;
+    return longTtl;
   }
 
-  // Compare + network detail pages
-  if (pathname.startsWith("/compare/")) return true;
-  if (pathname.startsWith("/network/")) return true;
+  // Curated /church/<collection> pages (not /church/suggest)
+  const topChurchSegment = /^\/church\/([^/]+)$/.exec(pathname)?.[1];
+  if (topChurchSegment && topChurchSegment !== "suggest" && NON_PROFILE_CHURCH_TOP_SEGMENTS.has(topChurchSegment)) {
+    return longTtl;
+  }
+
+  // Public church profiles: short edge TTL for anonymous visitors and crawlers
+  // so repeat hits skip OpenNext/R2/DO (~100 ms), while owner edits expire
+  // within 10 min globally (and 0 s for logged-in owners who bypass above).
+  if (isChurchProfilePath(pathname)) {
+    return { ttl: PROFILE_EDGE_CACHE_TTL_SECONDS, swr: PROFILE_EDGE_CACHE_SWR_SECONDS };
+  }
 
   // Prayerwall (public)
-  if (pathname.startsWith("/prayerwall")) return true;
+  if (pathname.startsWith("/prayerwall")) return longTtl;
 
-  // Church profiles can be corrected by their verified owners. The Cache API
-  // is per data center and cannot be invalidated globally after an edit.
-  // Let Next's revalidatable page/data caches handle these URLs instead.
-  return false;
+  return null;
 }
 
 async function fetchWithHtmlEdgeCache(
   request: Request,
   env: CloudflareEnv,
   ctx: WorkerExecutionContext,
+  policy: { ttl: number; swr: number },
 ): Promise<Response> {
   const cacheName = new URL(request.url).pathname === "/" ? HOME_EDGE_CACHE_NAME : HTML_EDGE_CACHE_NAME;
   const edgeCache = await caches.open(`${cacheName}-${await getBuildId(env)}`);
@@ -210,14 +267,11 @@ async function fetchWithHtmlEdgeCache(
   if (cached) {
     const hitHeaders = new Headers(cached.headers);
     hitHeaders.set("x-edge-cache", "HIT");
-    const hit = new Response(cached.body, {
+    return new Response(cached.body, {
       status: cached.status,
       statusText: cached.statusText,
       headers: hitHeaders,
     });
-    // Old cache entries from before the 404 fix may still carry status 200
-    // with Not Found content. Rewrite them on the way out.
-    return fixNotFoundStatus(request, hit);
   }
 
   const rawResponse = await openNextWorker.fetch(request, env, ctx);
@@ -228,9 +282,11 @@ async function fetchWithHtmlEdgeCache(
 
   if (response.ok && isHtml && !setsCookie) {
     const overrideHeaders = new Headers(response.headers);
+    // max-age=0, must-revalidate keeps browsers fresh (and bfcache-compatible,
+    // unlike no-store) while s-maxage drives Cloudflare's Worker Cache API.
     overrideHeaders.set(
       "cache-control",
-      `public, max-age=0, s-maxage=${HTML_EDGE_CACHE_TTL_SECONDS}, stale-while-revalidate=${HTML_EDGE_CACHE_SWR_SECONDS}`,
+      `public, max-age=0, must-revalidate, s-maxage=${policy.ttl}, stale-while-revalidate=${policy.swr}`,
     );
     overrideHeaders.set("x-edge-cache", "MISS");
 
@@ -255,17 +311,18 @@ async function fetchWithEdgeCache(
   if (isSitemapRequest(request)) {
     return fetchWithSitemapEdgeCache(request, env, ctx);
   }
-  if (isHtmlCacheableRequest(request)) {
-    return fetchWithHtmlEdgeCache(request, env, ctx);
+  const htmlPolicy = getHtmlEdgeCachePolicy(request);
+  if (htmlPolicy) {
+    return fetchWithHtmlEdgeCache(request, env, ctx, htmlPolicy);
   }
   // Non-cached paths still need the 200→404 rewrite for SEO hygiene.
   const response = await fixNotFoundStatus(request, await openNextWorker.fetch(request, env, ctx));
-  if (request.method === "GET" && /^\/church\/[^/]+$/.test(new URL(request.url).pathname)
+  if (request.method === "GET" && isChurchProfilePath(new URL(request.url).pathname)
       && response.headers.get("content-type")?.includes("text/html")) {
-    // Next's ISR still serves from its internal cache. Prevent browsers and
-    // intermediaries from retaining profile HTML after an owner correction.
+    // Authenticated owner/admin request bypassed the edge cache: keep the
+    // browser revalidating on every load without blocking bfcache.
     const headers = new Headers(response.headers);
-    headers.set("cache-control", "no-store");
+    headers.set("cache-control", "private, no-cache, must-revalidate");
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
   return response;
