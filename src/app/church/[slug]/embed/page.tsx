@@ -45,27 +45,27 @@ export default async function EmbedPage({ params }: { params: Promise<{ slug: st
       </a>
 
       <h1 className="font-serif text-3xl font-bold text-espresso">
-        Your Verified Badge
+        Link to your church page
       </h1>
       <p className="mt-2 text-warm-brown">
-        Add your GospelChannel Verified badge to your church website.
+        Add a link from your church website so visitors can plan their first visit.
+        {isVerified && ' Your page is verified, so you can use the Verified badge too.'}
       </p>
 
-      {isVerified ? (
-        <EmbedBadgeClient
-          churchName={church.name}
-          churchUrl={churchUrl}
-        />
-      ) : (
-        <div className="mt-8 rounded-2xl border border-yellow-200 bg-yellow-50 p-8 text-center">
+      <EmbedBadgeClient
+        churchName={church.name}
+        churchUrl={churchUrl}
+        verified={isVerified}
+        lockedNotice={
+        <div className="rounded-2xl border border-yellow-200 bg-yellow-50 p-6 text-center sm:p-8">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-yellow-100">
             <span className="text-2xl">🔒</span>
           </div>
           <h2 className="font-serif text-xl font-bold text-espresso">
-            Almost there
+            Unlock the Verified badge
           </h2>
           <p className="mt-2 text-sm text-warm-brown">
-            Fill in the remaining details to unlock your badge.
+            Your text link works now. Fill in the remaining details to add the Verified badge too.
           </p>
           <div className="mt-4 space-y-1">
             {pageData.profileScore.missingForBadge.map(field => (
@@ -83,7 +83,8 @@ export default async function EmbedPage({ params }: { params: Promise<{ slug: st
             Complete profile
           </a>
         </div>
-      )}
+        }
+      />
     </main>
   );
 }

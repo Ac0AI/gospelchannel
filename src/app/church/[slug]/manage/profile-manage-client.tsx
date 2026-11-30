@@ -202,15 +202,25 @@ export function ProfileManageClient({
               Get your badge
             </a>
           </div>
-        ) : profileScore.missingForBadge.length > 0 ? (
-          <p className="mt-3 text-sm text-yellow-600">
-            Add {profileScore.missingForBadge.map(f => {
-              if (f === 'contact') return 'contact info (phone or email)';
-              const field = fields.find(fd => fd.name === f);
-              return field?.label?.toLowerCase() ?? f;
-            }).join(', ')} to become verified
-          </p>
-        ) : null}
+        ) : (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            {profileScore.missingForBadge.length > 0 ? (
+              <p className="text-sm text-yellow-600">
+                Add {profileScore.missingForBadge.map(f => {
+                  if (f === 'contact') return 'contact info (phone or email)';
+                  const field = fields.find(fd => fd.name === f);
+                  return field?.label?.toLowerCase() ?? f;
+                }).join(', ')} to become verified
+              </p>
+            ) : <span />}
+            <a
+              href={`/church/${slug}/embed`}
+              className="rounded-lg border border-blue-500 px-4 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-50 transition-colors"
+            >
+              Link from your website
+            </a>
+          </div>
+        )}
       </div>
 
       {/* Message */}
