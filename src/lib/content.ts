@@ -13,8 +13,6 @@ import {
   isGeneratedChurchDescription,
   isPlayableSpotifyUrl,
   normalizeDisplayText,
-  INDEXABLE_ONBRAND_SCORE_MIN,
-  OFF_BRAND_DENOMINATIONS,
 } from "@/lib/content-quality";
 
 // Sitemap church section lists ONLY indexable churches — mirrors
@@ -462,17 +460,13 @@ const getIndexableOfficialReviewSlugsCached = unstable_cache(
   { revalidate: 3600, tags: [CHURCH_CONTENT_TAG, CHURCH_INDEX_TAG] },
 );
 
-// SQL form of isIndexableChurch. The review slugs above use its shared
-// predicate; the other two paths retain the existing playlist/content gate.
-function indexableSeedClause(denylistParam: string, scoreParam: string, reviewSlugsParam: string): string {
+// SQL form of isIndexableChurch: verified worship playlists OR substantial
+// official source-checked visit reviews. Keeps sitemap.xml 100% aligned with
+// Google-indexable profiles (zero googlebot:noindex contradictions).
+function indexableSeedClause(reviewSlugsParam: string): string {
   return `AND (
         (json_array_length(spotify_playlist_ids) > 0 OR json_array_length(additional_playlists) > 0)
         OR slug IN (SELECT value FROM json_each(${reviewSlugsParam}))
-        OR (
-          denomination IS NOT NULL AND length(denomination) > 0
-          AND NOT (denomination IN (SELECT value FROM json_each(${denylistParam})))
-          AND display_score IS NOT NULL AND display_score >= ${scoreParam}
-        )
       )`;
 }
 
@@ -486,9 +480,9 @@ async function fetchApprovedChurchDirectorySeedCountFromDb(
     FROM churches
     WHERE status = 'approved'
       AND NOT (slug IN (SELECT value FROM json_each($1)))
-      ${indexableOnly ? indexableSeedClause("$2", "$3", "$4") : ""}
+      ${indexableOnly ? indexableSeedClause("$2") : ""}
   `, indexableOnly
-    ? [CHURCH_DIRECTORY_SEED_EXCLUDED_SLUGS, [...OFF_BRAND_DENOMINATIONS], INDEXABLE_ONBRAND_SCORE_MIN, reviewedSlugs]
+    ? [CHURCH_DIRECTORY_SEED_EXCLUDED_SLUGS, reviewedSlugs]
     : [CHURCH_DIRECTORY_SEED_EXCLUDED_SLUGS])) as Array<{ count: number | string }>;
 
   return Number(rawRows[0]?.count ?? 0);
@@ -534,7 +528,7 @@ async function fetchApprovedChurchDirectorySeedChunkFromDb(
       FROM churches
       WHERE status = 'approved'
         AND NOT (slug IN (SELECT value FROM json_each($1)))
-        ${indexableOnly ? indexableSeedClause("$4", "$5", "$6") : ""}
+        ${indexableOnly ? indexableSeedClause("$4") : ""}
       ORDER BY name, slug
       LIMIT $2
       OFFSET $3
@@ -544,7 +538,7 @@ async function fetchApprovedChurchDirectorySeedChunkFromDb(
     JOIN churches c ON c.slug = r.slug
     ORDER BY c.name, c.slug
   `, indexableOnly
-    ? [CHURCH_DIRECTORY_SEED_EXCLUDED_SLUGS, chunkSize, offset, [...OFF_BRAND_DENOMINATIONS], INDEXABLE_ONBRAND_SCORE_MIN, reviewedSlugs]
+    ? [CHURCH_DIRECTORY_SEED_EXCLUDED_SLUGS, chunkSize, offset, reviewedSlugs]
     : [CHURCH_DIRECTORY_SEED_EXCLUDED_SLUGS, chunkSize, offset])) as ChurchDirectorySeedRow[];
 
   return rawRows.map(mapRowToChurchDirectorySeed);
@@ -640,11 +634,11 @@ export async function fetchSitemapChurchSeedIndexFromDb(
         FROM churches
        WHERE status = 'approved'
          AND NOT (slug IN (SELECT value FROM json_each($1)))
-         ${indexableSeedClause("$2", "$3", "$4")}
+         ${indexableSeedClause("$2")}
     )
-    WHERE rn % $5 = 0
+    WHERE rn % $3 = 0
     ORDER BY name, slug
-  `, [CHURCH_DIRECTORY_SEED_EXCLUDED_SLUGS, [...OFF_BRAND_DENOMINATIONS], INDEXABLE_ONBRAND_SCORE_MIN, reviewedSlugs, chunkSize],
+  `, [CHURCH_DIRECTORY_SEED_EXCLUDED_SLUGS, reviewedSlugs, chunkSize],
   )) as Array<{ name: string; slug: string; total: number | string }>;
   return {
     total: Number(rows[0]?.total ?? 0),
@@ -662,17 +656,17 @@ export async function fetchSitemapChurchSeedChunkFromDb(
       SELECT slug
         FROM churches
        WHERE status = 'approved'
-         AND (name, slug) >= ($5, $6)
+         AND (name, slug) >= ($3, $4)
          AND NOT (slug IN (SELECT value FROM json_each($1)))
-         ${indexableSeedClause("$2", "$3", "$4")}
+         ${indexableSeedClause("$2")}
        ORDER BY name, slug
-       LIMIT $7
+       LIMIT $5
     )
     SELECT c.slug, c.name, c.country, c.location, c.music_style, c.denomination, c.updated_at
       FROM ranked r
       JOIN churches c ON c.slug = r.slug
      ORDER BY c.name, c.slug
-  `, [CHURCH_DIRECTORY_SEED_EXCLUDED_SLUGS, [...OFF_BRAND_DENOMINATIONS], INDEXABLE_ONBRAND_SCORE_MIN, reviewedSlugs,
+  `, [CHURCH_DIRECTORY_SEED_EXCLUDED_SLUGS, reviewedSlugs,
     boundary.name, boundary.slug, chunkSize],
   )) as ChurchDirectorySeedRow[];
   return rawRows.map(mapRowToChurchDirectorySeed);
@@ -680,14 +674,14 @@ export async function fetchSitemapChurchSeedChunkFromDb(
 
 const getSitemapChurchSeedIndexCached = unstable_cache(
   async (): Promise<SitemapSeedIndex> => fetchSitemapChurchSeedIndexFromDb(),
-  ["sitemap-church-seed-index-v1"],
+  ["sitemap-church-seed-index-v2"],
   { revalidate: 3600, tags: [CHURCH_CONTENT_TAG, CHURCH_INDEX_TAG] }
 );
 
 const getSitemapChurchSeedChunkCached = unstable_cache(
   async (_chunkIndex: number, name: string, slug: string): Promise<ChurchDirectorySeed[]> =>
     fetchSitemapChurchSeedChunkFromDb({ name, slug }),
-  ["sitemap-church-seed-chunk-v5-keyset"],
+  ["sitemap-church-seed-chunk-v6-keyset"],
   { revalidate: 3600, tags: [CHURCH_CONTENT_TAG, CHURCH_INDEX_TAG] }
 );
 

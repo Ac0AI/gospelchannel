@@ -9,7 +9,7 @@ import {
   getSitemapChurchSeedSliceAsync,
   type ChurchDirectorySeed,
 } from "@/lib/content";
-import { MIN_INDEXABLE_CITY_CHURCHES, type FacetLink } from "@/lib/church-directory";
+import { MIN_GOOGLE_INDEXABLE_CITY_CHURCHES, type FacetLink } from "@/lib/church-directory";
 import { getAllChurchFacetLinks } from "@/lib/church";
 import {
   getNetworkCount,
@@ -285,17 +285,16 @@ const getSitemapFacetDataCached = unstable_cache(
     const links = await getAllChurchFacetLinks();
     return {
       countryLinks: links.country,
-      // Thin city hubs (<MIN_INDEXABLE_CITY_CHURCHES) go noindex,follow on the
-      // page and are dropped here so they leave both the sitemap and the
-      // Google/IndexNow push (the cron walks the sitemap). Keeps crawl budget
-      // on substantial hubs. Must stay in lockstep with the page-level gate in
-      // church/city/[slug]/page.tsx so sitemap'd == indexable.
-      cityLinks: links.city.filter((l) => l.count >= MIN_INDEXABLE_CITY_CHURCHES),
+      // Thin city hubs (<MIN_GOOGLE_INDEXABLE_CITY_CHURCHES) stay out of
+      // Google's sitemap (cities 3..9 stay open to Bing via googlebot:noindex,
+      // <3 are noindex everywhere). Must stay in lockstep with the page-level
+      // gate in church/city/[slug]/page.tsx so sitemap'd == Google-indexable.
+      cityLinks: links.city.filter((l) => l.count >= MIN_GOOGLE_INDEXABLE_CITY_CHURCHES),
       styleLinks: links.style,
       denominationLinks: links.denomination,
     };
   },
-  ["sitemap-facets-v3"],
+  ["sitemap-facets-v4"],
   { revalidate: 3600, tags: [CHURCH_INDEX_TAG] },
 );
 
@@ -377,7 +376,7 @@ const getSitemapSectionCountsCached = unstable_cache(
       prayerChurchCount: prayerData.prayerChurchCount,
     };
   },
-  ["sitemap-section-counts-v2"],
+  ["sitemap-section-counts-v3"],
   { revalidate: 3600, tags: [CHURCH_INDEX_TAG] },
 );
 
@@ -546,7 +545,7 @@ export const getSitemapIndexXml = unstable_cache(
     const chunkCount = Math.max(1, Math.ceil(entryCount / CHUNK_SIZE));
     return renderIndexXml(chunkCount, await getSitemapLastModified());
   },
-  ["sitemap-index-xml-v2"],
+  ["sitemap-index-xml-v3"],
   { revalidate: 3600, tags: [CHURCH_INDEX_TAG] },
 );
 

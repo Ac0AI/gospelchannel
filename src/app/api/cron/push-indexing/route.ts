@@ -111,15 +111,10 @@ function coreAndNetworkUrls(): string[] {
   return core;
 }
 
-// Google's ordered walk: core -> hubs -> all approved churches -> remaining
-// sitemap URLs. The 200/day Indexing API quota is precious, so facet hub pages
-// (/church/{city,country,style,denomination}/...) — which carry the SEO weight
-// but sit last in the sitemap behind ~73k church pages — are pulled ahead so
-// the quota serves hubs first. Takes the pre-fetched sitemap URL list.
-async function buildUrlList(
-  db: ReturnType<typeof createAdminClient>,
-  sitemapUrls: string[],
-): Promise<string[]> {
+// Google's ordered walk: core -> hubs -> remaining sitemap URLs (music/reviewed
+// churches, guides, compare, networks). Never push raw non-sitemap churches:
+// they carry googlebot:noindex and wasted the 200/day Indexing API quota.
+function buildUrlList(sitemapUrls: string[]): string[] {
   const core = coreAndNetworkUrls();
 
   const HUB_RE = /\/church\/(?:city|country|style|denomination)\//;
@@ -129,17 +124,11 @@ async function buildUrlList(
     (HUB_RE.test(url) ? hubUrls : otherSitemapUrls).push(url);
   }
 
-  const { data: churches } = await db.from<Church[]>("churches")
-    .select("slug")
-    .eq("status", "approved")
-    .order("slug", { ascending: true });
-  const churchUrls = (churches ?? []).map((c) => `${SITE_URL}/church/${c.slug}`);
-
-  // Order: core -> hubs -> churches -> remaining sitemap URLs (prayer etc.).
+  // Order: core -> hubs -> remaining sitemap URLs.
   // Dedupe while preserving first-seen order.
   const seen = new Set<string>();
   const urls: string[] = [];
-  for (const url of [...core, ...hubUrls, ...churchUrls, ...otherSitemapUrls]) {
+  for (const url of [...core, ...hubUrls, ...otherSitemapUrls]) {
     if (!seen.has(url)) {
       seen.add(url);
       urls.push(url);
@@ -203,7 +192,7 @@ export async function GET(request: NextRequest) {
   try {
     const db = createAdminClient();
     const sitemapUrls = await fetchSitemapUrls(`${SITE_URL}/sitemap.xml`);
-    const allUrls = await buildUrlList(db, sitemapUrls);
+    const allUrls = buildUrlList(sitemapUrls);
 
     // IndexNow (Bing/Yandex/…) is a change notification, not a crawl feed:
     // Bing Webmaster Tools flags recurring full-catalog dumps as "batch mode"

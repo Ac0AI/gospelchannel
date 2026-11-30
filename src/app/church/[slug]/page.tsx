@@ -45,7 +45,6 @@ import {
   normalizePublicUrl,
   sanitizeServiceTimes,
 } from "@/lib/content-quality";
-import { isGoogleHoldoutProfile } from "@/lib/google-profile-test";
 import { getMusicPlatformLinks } from "@/lib/music-platform";
 import { slugify } from "@/lib/prayer-filters";
 import { uniqueSpotifyPlaylistIds } from "@/lib/spotify-playlist";
@@ -222,8 +221,6 @@ export async function generateMetadata({ params }: ChurchPageProps): Promise<Met
     hasVisitFacts: hasChurchVisitFacts(metadataInput),
     displayDenomination: (mergedProfile?.denomination as string | undefined) ?? enrichment?.denominationNetwork,
   });
-  const googleHoldout = robotsPolicy === "index"
-    && isGoogleHoldoutProfile(church.slug, hasPlaylists || Boolean(church.spotifyUrl));
 
   return {
     // Church-name queries need the identity and useful facts to fit in the
@@ -234,7 +231,7 @@ export async function generateMetadata({ params }: ChurchPageProps): Promise<Met
     alternates: { canonical: pageUrl },
     robots: robotsPolicy === "noindex"
       ? { index: false, follow: true }
-      : robotsPolicy === "google-noindex" || googleHoldout
+      : robotsPolicy === "google-noindex"
         ? { index: true, follow: true, googleBot: { index: false, follow: true } }
         : undefined,
     openGraph: {

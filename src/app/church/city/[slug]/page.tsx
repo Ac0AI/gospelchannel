@@ -5,7 +5,8 @@ import { ChurchCollectionPage } from "@/components/ChurchCollectionPage";
 import { CityChurchFinder } from "@/components/CityChurchFinder";
 import { ReviewedCityChurches } from "@/components/ReviewedCityChurches";
 import { getChurchFacetPageData } from "@/lib/church";
-import { MIN_INDEXABLE_CITY_CHURCHES } from "@/lib/church-directory";
+import { MIN_GOOGLE_INDEXABLE_CITY_CHURCHES, MIN_INDEXABLE_CITY_CHURCHES } from "@/lib/church-directory";
+import { getCityFinderMatches } from "@/lib/city-finder";
 import { getCityFinderData, type CityFinderData } from "@/lib/city-finder-data";
 import { getCityPageCopy, getCityGuideLinks } from "@/lib/city-page";
 import { buildCityHubContent } from "@/lib/hub-content";
@@ -13,7 +14,7 @@ import { getOfficiallyReviewedChurches } from "@/lib/official-church-review-data
 
 export const revalidate = 3600;
 
-const PAGE_SIZE = 48;
+const PAGE_SIZE = 24;
 
 const AUSTIN_AREAS = [
   { id: "central", label: "Central Austin", latitude: 30.2672, longitude: -97.7431 },
@@ -88,13 +89,15 @@ export async function generateMetadata({ params, searchParams }: CityPageProps):
       title,
       description,
     },
-    // noindex,follow when paginated OR when the city aggregates too few churches
-    // to add value over the church detail pages it lists (kept in lockstep with
-    // the sitemap city filter in lib/sitemap-data.ts). follow keeps link equity
-    // flowing to the listed churches.
+    // noindex,follow when paginated OR when the city has <MIN_INDEXABLE_CITY_CHURCHES (3).
+    // Cities with 3..9 churches stay open to Bing while Google concentrates on
+    // substantial hubs (>= MIN_GOOGLE_INDEXABLE_CITY_CHURCHES = 10), staying in
+    // lockstep with lib/sitemap-data.ts so sitemap'd == Google-indexable.
     ...(page > 1 || data.totalCount < MIN_INDEXABLE_CITY_CHURCHES
       ? { robots: { index: false, follow: true } }
-      : {}),
+      : data.totalCount < MIN_GOOGLE_INDEXABLE_CITY_CHURCHES
+        ? { robots: { index: true, follow: true, googleBot: { index: false, follow: true } } }
+        : {}),
   };
 }
 
@@ -112,6 +115,15 @@ export default async function CityPage({ params, searchParams }: CityPageProps) 
   const basePath = `/church/city/${slug}`;
   const copy = getCityPageCopy({ slug, label, totalCount });
   const hasFinder = Boolean(finderData?.churches.length);
+  const initialFinderChurches = hasFinder
+    ? getCityFinderMatches({ churches: finderData!.churches, radiusMiles: 10, filters: {} })
+        .slice(0, 3)
+        .map((match) => match.church)
+    : [];
+  const reviewedSlugs = new Set(reviewedChurches.map((church) => church.slug));
+  const gridItems = currentPage === 1 && reviewedSlugs.size > 0
+    ? pageItems.filter((church) => !reviewedSlugs.has(church.slug))
+    : pageItems;
 
   // Editorial + FAQ only on page 1 (paginated pages are noindex,follow). Woven
   // from this city's real denomination/worship-style mix so each hub is unique.
@@ -137,7 +149,7 @@ export default async function CityPage({ params, searchParams }: CityPageProps) 
       totalPages={totalPages}
       totalCount={totalCount}
       pageSize={PAGE_SIZE}
-      churches={pageItems}
+      churches={gridItems}
       breadcrumbs={[
         { href: "/church", label: "Churches" },
         ...(breadcrumbCountry ? [{ href: breadcrumbCountry.href, label: breadcrumbCountry.label }] : []),
@@ -155,9 +167,11 @@ export default async function CityPage({ params, searchParams }: CityPageProps) 
         <>
           {hasFinder && <CityChurchFinder
             city="Austin"
+            citySlug="austin"
             cityCenter={{ label: "Central Austin", latitude: 30.2672, longitude: -97.7431 }}
             maxLocalDistanceMiles={90}
-            churches={finderData!.churches}
+            churches={initialFinderChurches}
+            totalChurchCount={finderData!.churches.length}
             areas={[...AUSTIN_AREAS]}
             styleOptions={finderData!.styleOptions}
             denominationOptions={finderData!.denominationOptions}

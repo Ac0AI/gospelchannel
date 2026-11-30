@@ -475,13 +475,12 @@ export function getCountryLinks(churches: Pick<ChurchDirectoryEntry, "country">[
 }
 
 // Minimum approved churches a city must aggregate before its hub is worth
-// indexing. Below this the hub is a near-duplicate of the one/two church
-// detail pages it lists, adds no aggregation value, and — multiplied across
-// ~6k thin city slugs — teaches Google the whole city-hub class is low value,
-// which is why high-demand hubs (Madrid, Stockholm) sit "Discovered, not
-// indexed". Thin hubs stay live for users but go noindex,follow + out of the
-// sitemap/indexing push so crawl budget concentrates on substantial hubs.
+// indexing. Below MIN_INDEXABLE_CITY_CHURCHES the hub is noindex everywhere.
+// Between MIN_INDEXABLE_CITY_CHURCHES (3) and MIN_GOOGLE_INDEXABLE_CITY_CHURCHES
+// (10), Bing still indexes the hub (robots: index,follow + googlebot: noindex)
+// while Google's sitemap and index concentrate on substantial cities (>= 10).
 export const MIN_INDEXABLE_CITY_CHURCHES = 3;
+export const MIN_GOOGLE_INDEXABLE_CITY_CHURCHES = 10;
 
 export function getCityLinks(churches: Pick<ChurchDirectoryEntry, "location">[], limit?: number): FacetLink[] {
   const counts = new Map<string, { label: string; count: number }>();

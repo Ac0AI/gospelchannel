@@ -16,9 +16,11 @@ type FinderArea = CityFinderLocation & { id: string };
 
 type CityChurchFinderProps = {
   city: string;
+  citySlug?: string;
   cityCenter: CityFinderLocation;
   maxLocalDistanceMiles: number;
   churches: CityFinderChurch[];
+  totalChurchCount?: number;
   areas: FinderArea[];
   styleOptions: CityFinderOption[];
   denominationOptions: CityFinderOption[];
@@ -89,9 +91,11 @@ function FinderSelect({
 
 export function CityChurchFinder({
   city,
+  citySlug,
   cityCenter,
   maxLocalDistanceMiles,
-  churches,
+  churches: initialChurches,
+  totalChurchCount,
   areas,
   styleOptions,
   denominationOptions,
@@ -103,6 +107,32 @@ export function CityChurchFinder({
     getLocationPolicySnapshot,
     getLocationPolicyServerSnapshot,
   );
+  const [loadedChurches, setLoadedChurches] = useState<CityFinderChurch[] | null>(
+    totalChurchCount == null || initialChurches.length >= totalChurchCount ? initialChurches : null,
+  );
+  const [isLoadingChurches, setIsLoadingChurches] = useState(false);
+  const fetchPromiseRef = useRef<Promise<void> | null>(null);
+  const churches = loadedChurches ?? initialChurches;
+
+  function ensureAllChurchesLoaded() {
+    if (loadedChurches || !citySlug || fetchPromiseRef.current) return;
+    setIsLoadingChurches(true);
+    fetchPromiseRef.current = fetch(`/api/church/city-finder?city=${encodeURIComponent(citySlug)}`)
+      .then((res) => (res.ok ? res.json() as Promise<{ churches?: CityFinderChurch[] }> : null))
+      .then((payload) => {
+        if (payload?.churches?.length) {
+          setLoadedChurches(payload.churches);
+        }
+      })
+      .catch(() => {
+        // Keep initial SSR preview churches if the lazy request fails.
+        fetchPromiseRef.current = null;
+      })
+      .finally(() => {
+        setIsLoadingChurches(false);
+      });
+  }
+
   const [location, setLocation] = useState<CityFinderLocation | undefined>();
   const [radiusMiles, setRadiusMiles] = useState<(typeof RADIUS_OPTIONS)[number]>(10);
   const [filters, setFilters] = useState<CityFinderFilters>({});
@@ -120,6 +150,9 @@ export function CityChurchFinder({
   const hasActiveFilters = Boolean(
     filters.style || filters.denomination || filters.language || filters.servicePeriod || filters.kids,
   );
+  const displayedMatchCount = !loadedChurches && !location && !hasActiveFilters && totalChurchCount != null
+    ? totalChurchCount
+    : matches.length;
   const resultKey = [
     location?.label ?? "citywide",
     radiusMiles,
@@ -148,11 +181,13 @@ export function CityChurchFinder({
   }, [areaId, city, filters, location, matches.length, radiusMiles, resultKey]);
 
   function updateFilter<Key extends keyof CityFinderFilters>(key: Key, value: CityFinderFilters[Key]) {
+    ensureAllChurchesLoaded();
     setVisibleCount(3);
     setFilters((current) => ({ ...current, [key]: value || undefined }));
   }
 
   function chooseArea(nextAreaId: string) {
+    ensureAllChurchesLoaded();
     setVisibleCount(3);
     setAreaId(nextAreaId);
     const area = areas.find((item) => item.id === nextAreaId);
@@ -167,6 +202,7 @@ export function CityChurchFinder({
   }
 
   function useCurrentLocation() {
+    ensureAllChurchesLoaded();
     if (!navigator.geolocation) {
       setStatus(`This browser cannot share a location. Choose ${cityArticle} ${city} area instead.`);
       return;
@@ -216,7 +252,12 @@ export function CityChurchFinder({
   const denominationLabel = getOptionLabel(denominationOptions, filters.denomination);
 
   return (
-    <section id="austin-church-finder" className="mx-auto max-w-[1280px] scroll-mt-24 px-5 pt-12 sm:px-12 sm:pt-14">
+    <section
+      id="austin-church-finder"
+      onPointerEnter={ensureAllChurchesLoaded}
+      onFocusCapture={ensureAllChurchesLoaded}
+      className="mx-auto max-w-[1280px] scroll-mt-24 px-5 pt-12 sm:px-12 sm:pt-14"
+    >
       <div className="overflow-hidden rounded-[28px] bg-espresso text-linen shadow-[0_24px_80px_rgba(59,42,34,0.18)]">
         <div className="grid lg:grid-cols-[0.92fr_1.08fr]">
           <div className="relative overflow-hidden border-b border-linen/10 px-6 py-9 sm:px-10 sm:py-11 lg:border-r lg:border-b-0">
@@ -284,6 +325,7 @@ export function CityChurchFinder({
                       key={radius}
                       type="button"
                       onClick={() => {
+                        ensureAllChurchesLoaded();
                         setVisibleCount(3);
                         setRadiusMiles(radius);
                       }}
@@ -357,9 +399,11 @@ export function CityChurchFinder({
                 {location ? `Near ${location.label}` : `${city} starting points`}
               </p>
               <h3 className="mt-2 font-serif text-2xl font-semibold text-linen sm:text-3xl">
-                {matches.length > 0
-                  ? `${matches.length.toLocaleString("en-US")} church ${matches.length === 1 ? "match" : "matches"}`
-                  : "No matches inside these filters"}
+                {isLoadingChurches && (location || hasActiveFilters)
+                  ? `Searching ${city} churches...`
+                  : displayedMatchCount > 0
+                    ? `${displayedMatchCount.toLocaleString("en-US")} church ${displayedMatchCount === 1 ? "match" : "matches"}`
+                    : "No matches inside these filters"}
               </h3>
             </div>
             <p className="max-w-[420px] text-xs leading-relaxed text-linen/52">
@@ -420,10 +464,13 @@ export function CityChurchFinder({
             </div>
           )}
 
-          {matches.length > visibleCount ? (
+          {displayedMatchCount > visibleCount ? (
             <button
               type="button"
-              onClick={() => setVisibleCount((current) => current + 3)}
+              onClick={() => {
+                ensureAllChurchesLoaded();
+                setVisibleCount((current) => current + 3);
+              }}
               className="mt-6 rounded-full border border-linen/15 px-4 py-2 text-sm font-bold text-linen/72 transition-colors hover:border-rose-gold/50 hover:text-linen"
             >
               Show more matches

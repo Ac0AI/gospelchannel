@@ -331,7 +331,6 @@ export const OFF_BRAND_DENOMINATIONS: readonly string[] = [
   ...NEVER_INDEX_DENOMINATIONS,
 ];
 
-const OFF_BRAND_DENOMINATION_SET: ReadonlySet<string> = new Set(OFF_BRAND_DENOMINATIONS);
 // Case-insensitive: the shown denomination can come from enrichment in lowercase.
 const NEVER_INDEX_DENOMINATION_KEYS: ReadonlySet<string> = new Set(
   NEVER_INDEX_DENOMINATIONS.map((value) => value.toLowerCase()),
@@ -344,17 +343,21 @@ export type ChurchIndexabilityInput = {
   officialReview?: OfficialChurchReview;
 };
 
-// Index worship playlists, substantial official visit reviews, and profiles
-// that meet the legacy denomination/content gate. The sitemap uses the same
-// review parser and predicate, so unpublished or invalid facts cannot qualify.
+// Google concentration gate (2026-11-30). Six weeks after the Oct-17 holdout
+// test, Google still held ~51.6k profiles in "Crawled - currently not indexed"
+// and indexed 0/25 re-inspected non-music profiles, while verified worship
+// playlists had 3x Google indexation. Keep Google's index + sitemap focused
+// strictly on profiles with distinct information gain: verified worship
+// playlists OR substantial official source-checked visit reviews.
+//
+// Bing is unaffected: getChurchRobotsPolicy routes all other Christian
+// profiles with visit facts (address or service times) to "google-noindex"
+// (robots: index,follow + googlebot: noindex,follow). MCP queries
+// (src/lib/mcp/church-queries.ts) retain INDEXABLE_ONBRAND_SCORE_MIN and
+// OFF_BRAND_DENOMINATIONS untouched so the published OpenAI plugin contract
+// does not change.
 export function isIndexableChurch(input: ChurchIndexabilityInput): boolean {
-  if (input.hasWorship || isIndexableOfficialReview(input.officialReview)) return true;
-  const denomination = (input.denomination ?? "").trim();
-  if (!denomination) return false;
-  if (OFF_BRAND_DENOMINATION_SET.has(denomination)) return false;
-  const score = input.indexScore;
-  if (score == null) return false;
-  return score >= INDEXABLE_ONBRAND_SCORE_MIN;
+  return Boolean(input.hasWorship || isIndexableOfficialReview(input.officialReview));
 }
 
 export type ChurchRobotsPolicy = "index" | "google-noindex" | "noindex";
