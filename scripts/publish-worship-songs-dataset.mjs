@@ -50,6 +50,18 @@ tags:
   - open-data
 size_categories:
   - n<1K
+configs:
+  - config_name: top_songs
+    data_files: top_songs.csv
+    default: true
+  - config_name: top_artists
+    data_files: top_artists.csv
+  - config_name: worship_houses
+    data_files: worship_houses.csv
+  - config_name: charts_by_country
+    data_files: charts_by_country.csv
+  - config_name: themes
+    data_files: themes.csv
 ---
 
 `;
