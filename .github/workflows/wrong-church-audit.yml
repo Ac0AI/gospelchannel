@@ -6,6 +6,11 @@ on:
     # listing is newly flagged as possibly showing another church's address.
     - cron: "30 6 * * 1"
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print findings only: no email, baseline unchanged"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,4 +41,4 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
           NOTIFY_FROM_EMAIL: noreply@gospelchannel.com
-        run: pnpm exec tsx scripts/audit-wrong-church.ts
+        run: pnpm exec tsx scripts/audit-wrong-church.ts ${{ inputs.dry_run && '--dry-run' || '' }}
