@@ -594,7 +594,7 @@ export async function getChurchEnrichment(slug: string): Promise<ChurchEnrichmen
   if (!row) return null;
   // The address points to another state than the listing was imported under:
   // the enrichment describes a different church, so withhold every fact.
-  if (hasListingAddressConflict(row.sources, row.street_address)) {
+  if (hasListingAddressConflict(row.church_slug ?? canonicalSlug, row.sources, row.street_address, row.latitude, row.longitude)) {
     return {
       id: row.id,
       churchSlug: row.church_slug ?? undefined,
