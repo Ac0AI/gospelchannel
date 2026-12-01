@@ -251,6 +251,8 @@ export type ChurchUpdateItem = {
 
 export type ChurchEnrichment = {
   id: string;
+  /** Street address is in another state than the listing: facts withheld (listing-address-guard). */
+  addressConflict?: boolean;
   churchSlug?: string;
   candidateId?: string;
   officialChurchName?: string;

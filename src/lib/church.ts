@@ -6,6 +6,7 @@ import type { ChurchProfileEdit, YouTubeVideo, ChurchEnrichment, ChurchProfileSc
 import type { ChurchConfig } from "@/types/gospel";
 import { CHURCH_INDEX_TAG, churchPageTag, getChurchBySlugAsync, getLocalChurchSnapshot } from "@/lib/content";
 import { getChurchFamily } from "@/lib/search/church-families";
+import { hasListingAddressConflict, withoutWebsiteDerivedFields } from "@/lib/listing-address-guard";
 import { foldText } from "@/lib/search/text";
 import type { CountryCandidate, PlaceCandidate } from "@/lib/search/resolve-place";
 import { getSql, hasDatabaseConfig } from "@/db";
@@ -591,6 +592,21 @@ export async function getChurchEnrichment(slug: string): Promise<ChurchEnrichmen
   const enrichmentRows = (data as ChurchEnrichmentRow[] | null) ?? [];
   const row = enrichmentRows.find((entry) => entry.church_slug === canonicalSlug) ?? enrichmentRows[0] ?? null;
   if (!row) return null;
+  // The address points to another state than the listing was imported under:
+  // the enrichment describes a different church, so withhold every fact.
+  if (hasListingAddressConflict(row.sources, row.street_address)) {
+    return {
+      id: row.id,
+      churchSlug: row.church_slug ?? undefined,
+      sources: row.sources ?? undefined,
+      enrichmentStatus: row.enrichment_status,
+      confidence: row.confidence,
+      schemaVersion: row.schema_version,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      addressConflict: true,
+    };
+  }
   // Surface FACTUAL fields (address, service times, phone, maps, socials, photos)
   // for every church, but expose AI-GENERATED prose/inference (summary, SEO copy,
   // what-to-expect, visitor FAQ, pastor, fit tags, theology) only once the
@@ -666,7 +682,7 @@ async function _getChurchPageData(slug: string) {
   const totalStart = performance.now();
   const timings: ChurchTimingMap = {};
   const [
-    church,
+    baseChurch,
     enrichment,
     edits,
     isClaimed,
@@ -676,6 +692,7 @@ async function _getChurchPageData(slug: string) {
     measureChurchStep(timings, "church.edits", () => getApprovedProfileEditsForChurch(slug)),
     measureChurchStep(timings, "church.claim_status", () => checkChurchClaimed(slug)),
   ]);
+  const church = baseChurch && enrichment?.addressConflict ? withoutWebsiteDerivedFields(baseChurch) : baseChurch;
 
   if (church) {
     const metrics = await measureChurchStep(timings, "church.quality", async () => deriveChurchQuality(church));
@@ -846,13 +863,15 @@ export const getChurchPageData = getChurchPagePayload;
 async function _getChurchPublicPageData(slug: string) {
   const totalStart = performance.now();
   const timings: ChurchTimingMap = {};
-  const church = await measureChurchStep(timings, "public.base", () => getChurchBySlugAsync(slug, { strict: true }));
+  const baseChurch = await measureChurchStep(timings, "public.base", () => getChurchBySlugAsync(slug, { strict: true }));
 
   const [enrichment, edits, topSongs] = await Promise.all([
     measureChurchStep(timings, "public.enrichment", () => getChurchEnrichment(slug)),
     measureChurchStep(timings, "public.edits", () => getApprovedProfileEditsForChurch(slug)),
     measureChurchStep(timings, "public.songs", () => getChurchTopSongs(slug)),
   ]);
+  // Same-named church in another state: drop what came from its website too.
+  const church = baseChurch && enrichment?.addressConflict ? withoutWebsiteDerivedFields(baseChurch) : baseChurch;
 
   if (church) {
     const metrics = await measureChurchStep(timings, "public.quality", async () => deriveChurchQuality(church));
