@@ -6,6 +6,10 @@ type ChurchActionCardProps = {
   churchSlug: string;
   displayName: string;
   directionsHref?: string;
+  /** "Downtown directions" when the church has several campuses. */
+  directionsLabel?: string;
+  /** Where a visitor picks among the campuses. */
+  campusChooserHref?: string;
   phone?: string;
   contactEmail?: string;
   hasContactForm: boolean;
@@ -21,6 +25,8 @@ export function ChurchActionCard(props: ChurchActionCardProps) {
     churchSlug,
     displayName,
     directionsHref,
+    directionsLabel = "Get directions",
+    campusChooserHref,
     phone,
     contactEmail,
     hasContactForm,
@@ -56,8 +62,16 @@ export function ChurchActionCard(props: ChurchActionCardProps) {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
                   <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 0115 0z" />
                 </svg>
-                Get directions
+                {directionsLabel}
               </TrackedChurchActionLink>
+            )}
+            {directionsHref && campusChooserHref && (
+              <Link
+                href={campusChooserHref}
+                className="flex min-h-11 w-full items-center justify-center text-sm font-semibold text-rose-gold underline decoration-rose-gold/40 underline-offset-4 transition-colors hover:text-rose-gold-deep"
+              >
+                Choose your campus
+              </Link>
             )}
             {phone && (
               <TrackedChurchActionLink

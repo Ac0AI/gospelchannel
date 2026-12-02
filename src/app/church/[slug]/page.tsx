@@ -18,6 +18,7 @@ import { NearbyChurchesSection } from "@/components/NearbyChurchesSection";
 import { OfficialVisitDetails } from "@/components/OfficialVisitDetails";
 import { PlayAllButton } from "@/components/PlayAllButton";
 import { ServiceTimesDisplay } from "@/components/ServiceTimesDisplay";
+import { campusTitle, formatCampusTimes, getCampusDurationLabel, getCampusTimesSummary, getServiceCampuses } from "@/lib/service-campuses";
 import { SpotifyEmbedCard } from "@/components/SpotifyEmbedCard";
 import { ChurchSongsList } from "@/components/ChurchSongsList";
 import { ChurchPagePrayerSection } from "@/components/ChurchPagePrayerSection";
@@ -346,7 +347,10 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
   const serviceTimes = sanitizeServiceTimes(
     (mergedProfile.serviceTimes as import("@/types/gospel").ServiceTime[] | undefined) || enrichment?.serviceTimes
   );
-  const serviceTimeLabel = getFirstServiceTimeLabel(serviceTimes);
+  // Several campuses: every campus gets its own times, length and directions.
+  const campuses = getServiceCampuses(serviceTimes);
+  const isMultiCampus = campuses.length > 0;
+  const serviceTimeLabel = getCampusTimesSummary(campuses) ?? getFirstServiceTimeLabel(serviceTimes);
   const streetAddress = normalizeDisplayText((mergedProfile.streetAddress as string | undefined) || enrichment?.streetAddress);
   const city = mergedProfile.addressEdited
     ? normalizeDisplayText(mergedProfile.city as string | undefined)
@@ -474,7 +478,13 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
       ? { href: "/guides/worship-style-match", label: "Match my worship style" }
       : { href: "/guides/first-visit-guide", label: "First visit guide" },
   ].filter((link): link is { href: string; label: string } => Boolean(link));
-  const locationEvidence = joinEvidenceList([streetAddress, city, church.country], 3);
+  const locationEvidence = isMultiCampus
+    ? `${campuses.length} campuses: ${campuses.map((campus) => campus.name).join(", ")}`
+    : joinEvidenceList([streetAddress, city, church.country], 3);
+  const campusDurationLabel = getCampusDurationLabel(campuses);
+  // One directions button leads to the first campus and says so.
+  const directionsHref = isMultiCampus ? campuses[0].mapsUrl : mapsHref;
+  const directionsLabel = isMultiCampus ? `${campuses[0].name} directions` : "Get directions";
   const musicEvidence = [
     allPlaylists.length > 0
       ? formatEvidenceCount(allPlaylists.length, "worship playlist", "worship playlists")
@@ -493,7 +503,9 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
   ], 4);
   const profileEvidenceSignals: ProfileEvidenceSignal[] = [
     locationEvidence
-      ? { key: "location", label: "Location", value: locationEvidence, href: mapsHref }
+      ? isMultiCampus
+        ? { key: "location", label: "Locations", value: locationEvidence, href: "#your-first-sunday" }
+        : { key: "location", label: "Location", value: locationEvidence, href: mapsHref }
       : null,
     showGoogleRating
       ? { key: "google-rating", label: "Google rating", value: `${googleRating!.toFixed(1)} of 5 (${googleReviewsCount!.toLocaleString("en-US")} Google reviews)`, href: mapsHref }
@@ -501,8 +513,8 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
     serviceTimeLabel
       ? { key: "service-times", label: "Service times", value: serviceTimeLabel, href: "#your-first-sunday" }
       : null,
-    serviceDurationMinutes
-      ? { key: "service-length", label: "Service length", value: `${serviceDurationMinutes} minutes`, href: "#your-first-sunday" }
+    campusDurationLabel || serviceDurationMinutes
+      ? { key: "service-length", label: "Service length", value: campusDurationLabel ?? `${serviceDurationMinutes} minutes`, href: "#your-first-sunday" }
       : null,
     communityDenomination
       ? { key: "tradition", label: "Tradition signal", value: getProfileOptionLabel(communityDenomination), href: primaryDenominationFilter ? `/church/denomination/${primaryDenominationFilter.slug}` : undefined }
@@ -922,9 +934,9 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
               {church.founded && ` · EST. ${church.founded}`}
             </div>
             {serviceTimeLabel && (
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.15] bg-white/[0.08] px-5 py-2.5 text-[11px] font-bold uppercase tracking-[0.24em] text-white backdrop-blur-md">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" />
-                Listed time: {serviceTimeLabel}
+              <div className={`inline-flex items-center gap-2 border border-white/[0.15] bg-white/[0.08] px-5 py-2.5 text-[11px] font-bold uppercase tracking-[0.24em] text-white backdrop-blur-md ${isMultiCampus ? "rounded-2xl leading-relaxed" : "rounded-full"}`}>
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" />
+                {isMultiCampus ? "Listed times" : "Listed time"}: {serviceTimeLabel}
               </div>
             )}
             <div className="hidden text-xs font-semibold uppercase tracking-[0.2em] text-blush/50 md:block">
@@ -1204,7 +1216,30 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
                   </h2>
 
                   <dl className="mt-12 flex flex-col gap-0">
-                    {hasServiceTimes && (
+                    {isMultiCampus && campuses.map((campus) => (
+                      <div key={campus.address} className="grid gap-2 border-t border-rose-gold/25 py-5 sm:grid-cols-[auto_1fr] sm:items-baseline sm:gap-8">
+                        <dt className="font-serif text-xl font-medium tracking-[-0.01em] text-espresso sm:whitespace-nowrap sm:text-2xl">
+                          {campusTitle(campus)}
+                        </dt>
+                        <dd className="text-sm leading-relaxed text-warm-brown sm:justify-self-end sm:text-right">
+                          <div className="font-semibold text-espresso">{formatCampusTimes(campus)}</div>
+                          {campus.durationMinutes && <div>About {campus.durationMinutes} minutes</div>}
+                          <TrackedChurchActionLink
+                            href={campus.mapsUrl}
+                            churchSlug={church.slug}
+                            churchName={church.name}
+                            action="directions"
+                            surface="first_sunday"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-warm-brown underline decoration-rose-gold/40 underline-offset-4 transition-colors hover:text-rose-gold"
+                          >
+                            {campus.address} ↗
+                          </TrackedChurchActionLink>
+                        </dd>
+                      </div>
+                    ))}
+                    {hasServiceTimes && !isMultiCampus && (
                       <div className="grid grid-cols-[auto_1fr] items-baseline gap-8 border-t border-rose-gold/25 py-5">
                         <dt className="whitespace-nowrap font-serif text-xl font-medium tracking-[-0.01em] text-espresso sm:text-2xl">
                           Service times
@@ -1214,7 +1249,7 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
                         </dd>
                       </div>
                     )}
-                    {serviceDurationMinutes && (
+                    {serviceDurationMinutes && !isMultiCampus && (
                       <div className="grid grid-cols-[1fr_auto] items-baseline gap-6 border-t border-rose-gold/25 py-5">
                         <dt className="font-serif text-xl font-medium tracking-[-0.01em] text-espresso sm:text-2xl">
                           Service length
@@ -1224,7 +1259,7 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
                         </dd>
                       </div>
                     )}
-                    {hasAddress && (
+                    {hasAddress && !isMultiCampus && (
                       <div className="grid grid-cols-[1fr_auto] items-baseline gap-6 border-t border-rose-gold/25 py-5">
                         <dt className="font-serif text-xl font-medium tracking-[-0.01em] text-espresso sm:text-2xl">
                           Location
@@ -1767,9 +1802,9 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
                   label="Message this church →"
                 />
               )}
-              {visitPrimary === "directions" && mapsHref && (
+              {visitPrimary === "directions" && directionsHref && (
                 <TrackedChurchActionLink
-                  href={mapsHref}
+                  href={directionsHref}
                   churchSlug={church.slug}
                   churchName={church.name}
                   action="directions"
@@ -1778,7 +1813,7 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
                   rel="noreferrer"
                   className="rounded-full bg-white px-10 py-5 text-sm font-bold tracking-[0.02em] text-espresso transition-all duration-150 hover:-translate-y-px hover:shadow-[0_8px_24px_rgba(255,255,255,0.2)]"
                 >
-                  Get directions &rarr;
+                  {directionsLabel} &rarr;
                 </TrackedChurchActionLink>
               )}
               {visitPrimary === "call" && phone && (
@@ -1854,7 +1889,32 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
 
             {(streetAddress || phone || contactEmail) && (
               <div className="mx-auto mt-20 grid max-w-3xl grid-cols-1 gap-8 border-t border-blush/20 pt-8 text-sm sm:grid-cols-3">
-                {streetAddress && (
+                {isMultiCampus && (
+                  <div>
+                    <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.28em] text-blush/60">
+                      Campuses
+                    </div>
+                    <ul className="m-0 list-none space-y-2 p-0">
+                      {campuses.map((campus) => (
+                        <li key={campus.address}>
+                          <TrackedChurchActionLink
+                            href={campus.mapsUrl}
+                            churchSlug={church.slug}
+                            churchName={church.name}
+                            action="directions"
+                            surface="closing_details"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-serif text-base text-white transition-colors hover:text-blush sm:text-[17px]"
+                          >
+                            {campus.name}: {campus.address} ↗
+                          </TrackedChurchActionLink>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {streetAddress && !isMultiCampus && (
                   <div>
                     <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.28em] text-blush/60">
                       Address
@@ -1919,7 +1979,9 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
               <ChurchActionCard
                 churchSlug={church.slug}
                 displayName={displayName}
-                directionsHref={mapsHref}
+                directionsHref={directionsHref}
+                directionsLabel={directionsLabel}
+                campusChooserHref={isMultiCampus ? "#your-first-sunday" : undefined}
                 phone={phone}
                 contactEmail={contactEmail}
                 hasContactForm={hasValidEmail && !emailVisiblePublicly}

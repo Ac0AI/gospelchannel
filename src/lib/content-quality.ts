@@ -189,7 +189,18 @@ export function sanitizeServiceTimes(times: ServiceTime[] | null | undefined): S
     const time = normalizeTime(slot.time);
     if (!day || !time) return [];
     const label = normalizeDisplayText(slot.label);
-    return [{ day, time, ...(label ? { label } : {}) }];
+    const address = normalizeDisplayText(slot.address);
+    const mapsUrl = address ? normalizePublicUrl(slot.mapsUrl) : undefined;
+    const duration = Number(slot.durationMinutes);
+    const durationMinutes = Number.isInteger(duration) && duration >= 15 && duration <= 300 ? duration : undefined;
+    return [{
+      day,
+      time,
+      ...(label ? { label } : {}),
+      ...(address ? { address } : {}),
+      ...(mapsUrl ? { mapsUrl } : {}),
+      ...(durationMinutes ? { durationMinutes } : {}),
+    }];
   });
 }
 

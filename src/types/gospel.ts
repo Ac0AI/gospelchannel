@@ -213,6 +213,11 @@ export type ServiceTime = {
   day: string;
   time: string;
   label?: string;
+  /** Set when a church meets in several places: where this service is held. */
+  address?: string;
+  /** Directions to that address. */
+  mapsUrl?: string;
+  durationMinutes?: number;
 };
 
 export type ChurchUpdateSourceKind = "website_rss" | "youtube_channel" | "google_news_search";
