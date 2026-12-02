@@ -844,7 +844,7 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
         </nav>
 
         {/* Center title */}
-        <div className="relative z-10 flex flex-col items-center px-5 pb-32 pt-20 text-center sm:px-12 sm:pb-40 sm:pt-28 lg:pt-32">
+        <div className={`relative z-10 flex flex-col items-center px-5 pt-20 text-center sm:px-12 sm:pb-40 sm:pt-28 lg:pt-32 ${isMultiCampus ? "pb-52" : "pb-32"}`}>
           {churchLogo && (
             <HeroImage
               src={churchLogo}
