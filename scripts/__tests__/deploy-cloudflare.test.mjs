@@ -1,13 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 
-const script = fileURLToPath(new URL("../deploy-cloudflare.mjs", import.meta.url));
 const DEPLOYMENTS = JSON.stringify([
   { versions: [{ version_id: "old-version", percentage: 100 }] },
   { versions: [{ version_id: "prev-123", percentage: 100 }] },
@@ -34,20 +32,26 @@ async function startServer(t, failingPath, requests = []) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-// Kör deploy-kommandot utan att bygga eller deploya. pnpm är en attrapp som
-// loggar sina argument och svarar på `wrangler deployments list`.
+// Isolate both pnpm and the Wrangler CLI resolved directly by the deploy script.
 async function runDeploy(t, { siteFailing, localFailing, deployments = DEPLOYMENTS, args = [], siteRequests } = {}) {
   const dir = await mkdtemp(join(tmpdir(), "deploy-check-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await mkdir(join(dir, "bin"));
-  await writeFile(join(dir, "deployments.json"), deployments);
+  const script = join(dir, "deploy-cloudflare.mjs");
+  await mkdir(join(dir, "lib"));
+  await copyFile(new URL("../deploy-cloudflare.mjs", import.meta.url), script);
+  await copyFile(new URL("../lib/local-env.mjs", import.meta.url), join(dir, "lib/local-env.mjs"));
+  const wrangler = join(dir, "node_modules", "wrangler");
+  await mkdir(wrangler, { recursive: true });
+  await writeFile(join(wrangler, "package.json"), JSON.stringify({ bin: { wrangler: "cli.cjs" } }));
+  await writeFile(join(wrangler, "cli.cjs"), [
+    'require("node:assert/strict").deepEqual(process.argv.slice(2), ["deployments", "list", "--json"]);',
+    `process.stdout.write(${JSON.stringify(deployments)});`,
+  ].join("\n"));
   const pnpmLog = join(dir, "pnpm.log");
   await writeFile(join(dir, "bin", "pnpm"), [
     "#!/bin/sh",
     `echo "$*" >> "${pnpmLog}"`,
-    'case "$*" in',
-    `  *"deployments list"*) /bin/cat "${join(dir, "deployments.json")}" ;;`,
-    "esac",
     "exit 0",
     "",
   ].join("\n"), { mode: 0o755 });
