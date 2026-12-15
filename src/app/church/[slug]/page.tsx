@@ -56,6 +56,7 @@ import { resolveCanonicalChurchSlug } from "@/lib/church-slugs";
 import { CHURCH_SIZE_LABELS, getProfileOptionLabel } from "@/lib/profile-fields";
 import { buildChurchDescription, buildChurchTitle, getChurchSearchAliases, hasChurchVisitFacts } from "@/lib/church-metadata";
 import { serializeJsonLd } from "@/lib/json-ld";
+import { getPublicChurchMedia } from "@/lib/video-captions";
 import { getVideoThumbnailPath, proxyYouTubeThumbnailUrl } from "@/lib/video-thumbnail";
 import { buildOpeningHours } from "@/lib/seo-schema";
 import { buildChurchProfileSource } from "@/lib/church-profile-source";
@@ -264,7 +265,9 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
   const pageData = await getChurchPublicPageData(canonicalSlug);
   if (!pageData) notFound();
 
-  const { church, videos, latestUpdates, enrichment, mergedProfile, topSongs } = pageData;
+  const { church, enrichment, mergedProfile, topSongs } = pageData;
+  const displayName = pickDisplayChurchName(church.name, enrichment?.officialChurchName);
+  const { videos, latestUpdates } = getPublicChurchMedia(pageData, displayName);
   const network = "network" in pageData ? pageData.network as import("@/types/gospel").ChurchNetwork | undefined : undefined;
   const isCampus = "isCampus" in pageData ? (pageData.isCampus as boolean) : false;
   const parentChurchName = "parentChurchName" in pageData ? (pageData.parentChurchName as string | undefined) : undefined;
@@ -329,7 +332,6 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
     hasOfficialWebsite: Boolean(websiteUrl),
   });
   const websiteHostLabel = getPublicHostLabel(websiteUrl);
-  const displayName = pickDisplayChurchName(church.name, enrichment?.officialChurchName);
   const metadataInput = { church, enrichment, mergedProfile, displayName };
   const seoTitle = buildChurchTitle(metadataInput);
   const seoDescription = buildChurchDescription(metadataInput);
@@ -684,7 +686,7 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
         "@type": "VideoObject",
         position: index + 1,
         name: video.title,
-        description: `${video.title} from ${video.channelTitle || displayName} on GospelChannel.`,
+        description: video.description,
         thumbnailUrl: `https://gospelchannel.com${getVideoThumbnailPath(video.videoId)}`,
         uploadDate: video.publishedAt,
         embedUrl: `https://www.youtube.com/embed/${video.videoId}`,
@@ -994,7 +996,10 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
         </div>
       </section>
 
-      {enrichment?.officialReview && <OfficialVisitDetails review={enrichment.officialReview} />}
+      <OfficialVisitDetails
+        review={enrichment?.officialReview}
+        worshipDescription={typeof mergedProfile.worshipDescription === "string" ? mergedProfile.worshipDescription : undefined}
+      />
 
       {/* ━━━━━━━━━━ 2. WORD FROM THE TEAM (only if pastor present) ━━━━━━━━━━ */}
       {pastorName && (
@@ -1677,6 +1682,7 @@ export default async function ChurchDetailPage({ params }: ChurchPageProps) {
                   videoId: v.videoId,
                   title: v.title,
                   channelTitle: v.channelTitle,
+                  likelyBlockedByRights: v.likelyBlockedByRights,
                 }))}
               />
             </section>

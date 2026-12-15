@@ -12,10 +12,11 @@ vi.mock("server-only", () => ({}));
 
 import { getDb, getSql, hasDatabaseConfig, schema } from "@/db";
 import { createAdminClient } from "@/lib/data-client";
-import { getChurchIndexPageData, getChurchDirectoryFilterOptions, fetchFacetRelatedLinks } from "@/lib/church";
+import { getChurchIndexPageData, getChurchDirectoryFilterOptions, fetchFacetRelatedLinks, checkChurchClaimed } from "@/lib/church";
+import { getChurchMembershipForUserAndSlug } from "@/lib/church-community";
 import { getChurchSearchSuggestions } from "@/lib/search-suggestions";
 import { findChurchesNear } from "@/lib/mcp/church-queries";
-import { reviewProfileEdit } from "@/lib/church-profile";
+import { getApprovedProfileEditsForChurch, reviewProfileEdit, submitProfileEdit } from "@/lib/church-profile";
 import { eq } from "drizzle-orm";
 
 let db;
@@ -59,6 +60,30 @@ beforeEach(() => {
 afterEach(() => { db.close(); vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 describe("D1 runtime", () => {
+  it("lets an editor maintain one church without granting a public ownership badge", async () => {
+    const churchSlug = "migration-test";
+    const submittedBy = "test-user";
+    db.exec(`INSERT INTO church_memberships (church_slug, email, user_id, role)
+      SELECT 'migration-test', email, id, 'editor' FROM user WHERE id = 'test-user'`);
+    expect(await getChurchMembershipForUserAndSlug(submittedBy, churchSlug)).toMatchObject({ role: "editor" });
+    expect(await getChurchMembershipForUserAndSlug(submittedBy, "other-church")).toBeNull();
+    expect(await checkChurchClaimed(churchSlug)).toBe(false);
+
+    const edit = { churchSlug, submittedBy, enrichment: null };
+    await submitProfileEdit({ ...edit, fieldName: "video_caption_mode", fieldValue: "Church name only" });
+    await submitProfileEdit({ ...edit, fieldName: "worship_description", fieldValue: "Sunday service" });
+    await submitProfileEdit({ ...edit, fieldName: "worship_description", fieldValue: "Sunday worship" });
+    const edits = await getApprovedProfileEditsForChurch(churchSlug);
+    expect(Object.fromEntries(edits.map(e => [e.fieldName, e.fieldValue]))).toEqual({
+      video_caption_mode: "Church name only", worship_description: "Sunday worship",
+    });
+    db.exec("UPDATE church_memberships SET role = 'owner' WHERE church_slug = 'migration-test'");
+    expect(await checkChurchClaimed(churchSlug)).toBe(true);
+    db.exec("UPDATE church_memberships SET status = 'revoked' WHERE church_slug = 'migration-test'");
+    expect(await checkChurchClaimed(churchSlug)).toBe(false);
+    expect(await getChurchMembershipForUserAndSlug(submittedBy, churchSlug)).toBeNull();
+  });
+
   it("retains HTTP access for Node jobs without a Worker context", async () => {
     context.worker = false;
     vi.stubEnv("GOSPEL_D1_DATABASE_ID", "node-only-database");

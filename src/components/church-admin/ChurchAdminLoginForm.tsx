@@ -86,7 +86,7 @@ export function ChurchAdminLoginForm({
       <div className="text-center">
         <h1 className="font-serif text-2xl font-bold text-espresso">Church Admin</h1>
         <p className="mt-1 text-sm text-warm-brown">
-          Sign in with the same email that was verified on your church claim. We will email you a secure sign-in link.
+          Enter the email address that has access to your church profile. We’ll send you a secure sign-in link.
         </p>
       </div>
 

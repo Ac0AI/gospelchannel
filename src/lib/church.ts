@@ -2540,6 +2540,7 @@ export async function getChurchIndexSummaryLookup(): Promise<Map<string, ChurchI
   return churchIndexSummaryPromise;
 }
 
+// An invited editor can maintain a page without claiming ownership on behalf of the church.
 const getClaimedChurchSlugList = unstable_cache(
   async (): Promise<string[]> => {
     if (!hasServiceConfig()) return [];
@@ -2548,13 +2549,14 @@ const getClaimedChurchSlugList = unstable_cache(
       const { data } = await client
         .from<{ church_slug: string }>('church_memberships')
         .select('church_slug')
+        .eq('role', 'owner')
         .eq('status', 'active');
       return ((data as Array<{ church_slug: string }> | null) ?? []).map((row) => row.church_slug);
     } catch {
       return [];
     }
   },
-  ["claimed-church-slugs-v1"],
+  ["claimed-church-slugs-v2"],
   { revalidate: CHURCH_CLAIM_STATUS_SECONDS, tags: [CHURCH_CLAIM_STATUS_TAG] },
 );
 

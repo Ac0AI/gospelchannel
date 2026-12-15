@@ -3,21 +3,24 @@
 import { useMemo, useState } from "react";
 import Image from "next/image";
 import { getMusicPlatformLinks } from "@/lib/music-platform";
+import { isLikelyRightsRestricted } from "@/lib/video-captions";
 import { getVideoThumbnailPath } from "@/lib/video-thumbnail";
 
 type VideoCardProps = {
   videoId: string;
   title: string;
   channelTitle?: string;
+  likelyBlockedByRights?: boolean;
   rank?: number;
 };
 
-export function VideoCard({ videoId, title, channelTitle, rank }: VideoCardProps) {
+export function VideoCard({
+  videoId, title, channelTitle, rank, likelyBlockedByRights = isLikelyRightsRestricted(channelTitle),
+}: VideoCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const validVideoId = /^[a-zA-Z0-9_-]{11}$/.test(videoId);
-  const likelyBlockedByRights = /vevo/i.test(channelTitle ?? "");
   const canEmbed = validVideoId && !likelyBlockedByRights;
   const youtubeUrl = `https://www.youtube.com/watch?v=${videoId}`;
   const effectiveThumbnail = thumbnailFailed

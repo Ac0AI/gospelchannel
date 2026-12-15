@@ -7,6 +7,7 @@ type VideoGridItem = {
   videoId: string;
   title: string;
   channelTitle?: string;
+  likelyBlockedByRights?: boolean;
 };
 
 type VideoGridProps = {
@@ -30,6 +31,7 @@ export function VideoGrid({ videos, ranked }: VideoGridProps) {
               videoId={video.videoId}
               title={video.title}
               channelTitle={video.channelTitle}
+              likelyBlockedByRights={video.likelyBlockedByRights}
               rank={ranked ? index + 1 : undefined}
             />
           </div>

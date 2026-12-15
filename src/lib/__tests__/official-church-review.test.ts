@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { OfficialVisitDetails } from "@/components/OfficialVisitDetails";
 import { isIndexableOfficialReview, parseOfficialChurchReview } from "@/lib/official-church-review";
 import { buildChurchProfileSource } from "@/lib/church-profile-source";
 import { isIndexableChurch } from "@/lib/content-quality";
@@ -9,6 +12,30 @@ const facts = {
 };
 
 describe("official church reviews", () => {
+  it("shows the church's Worship text without attributing it to an older source", () => {
+    const review = {
+      checkedAt: "2026-09-05",
+      facts: { ...facts, worship: { value: "Old worship text", sourceUrl: "https://example.org/music" } },
+    };
+    const original = renderToStaticMarkup(createElement(OfficialVisitDetails, { review }));
+    expect(original).toContain("Old worship text");
+    expect(original).toContain("https://example.org/music");
+    const edited = renderToStaticMarkup(createElement(OfficialVisitDetails, { review, worshipDescription: "River Church" }));
+    expect(edited).toContain("River Church");
+    expect(edited).toContain("From the church");
+    expect(edited).not.toContain("Old worship text");
+    expect(edited).not.toContain("https://example.org/music");
+    expect(edited).toContain("Sunday 10:00 AM");
+    expect(edited).toContain("https://example.org/visit");
+  });
+
+  it("can publish Worship text for churches with no editorial review", () => {
+    expect(renderToStaticMarkup(createElement(OfficialVisitDetails, {}))).toBe("");
+    const html = renderToStaticMarkup(createElement(OfficialVisitDetails, { worshipDescription: "River Church" }));
+    expect(html).toContain("River Church");
+    expect(html).not.toContain("Official source");
+  });
+
   it("leaves unsupported needs unknown and preserves an independent profile status", () => {
     const review = parseOfficialChurchReview({ official_review: { checkedAt: "2026-09-05", facts } });
     expect(review?.facts.children).toBeUndefined();

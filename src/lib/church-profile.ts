@@ -322,6 +322,8 @@ export function buildMergedProfile(
       case 'phone': merged.phone = edit.fieldValue; break;
       case 'contact_email': merged.contactEmail = edit.fieldValue; break;
       case 'description': merged.description = edit.fieldValue; break;
+      case 'worship_description': merged.worshipDescription = edit.fieldValue; break;
+      case 'video_caption_mode': merged.videoCaptionMode = edit.fieldValue; break;
       case 'website_url': merged.websiteUrl = edit.fieldValue; break;
       case 'instagram_url': merged.instagramUrl = edit.fieldValue; break;
       case 'facebook_url': merged.facebookUrl = edit.fieldValue; break;

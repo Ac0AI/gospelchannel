@@ -1,4 +1,4 @@
-import { PROFILE_FIELDS } from '@/lib/profile-fields';
+import { PROFILE_FIELDS, VIDEO_CAPTION_MODES } from '@/lib/profile-fields';
 
 type AddressValue = { street: string; city: string; postal_code?: string; country: string };
 type ServiceTimeValue = { day: string; time: string; label?: string };
@@ -26,6 +26,17 @@ export function validateField(fieldName: string, value: unknown): string | null 
       const v = String(value).trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'Invalid email address';
       if (v.length > 254) return 'Email address is too long';
+      return null;
+    }
+
+    case 'video_caption_mode':
+      return typeof value === 'string' && VIDEO_CAPTION_MODES.includes(value)
+        ? null
+        : 'Select a video title option';
+
+    case 'worship_description': {
+      const text = typeof value === 'string' ? sanitizeText(value) : '';
+      if (!text.trim() || text.length > 500) return 'Worship description must be 1-500 characters';
       return null;
     }
 

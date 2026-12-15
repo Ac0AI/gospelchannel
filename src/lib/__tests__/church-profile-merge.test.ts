@@ -2,6 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { buildMergedProfile } from '@/lib/church-profile';
 
 describe('approved owner profile edits', () => {
+  it('keeps owner worship text and video preferences separate from the official review', () => {
+    const enrichment = { officialReview: { facts: { worship: { value: 'Reviewed text' } } } } as never;
+    const submittedAt = '2026-09-26T12:00:00Z';
+    const before = buildMergedProfile(enrichment, [
+      { fieldName: 'worship_description', fieldValue: 'Unpublished', reviewStatus: 'pending', submittedAt },
+      { fieldName: 'video_caption_mode', fieldValue: 'Church name only', reviewStatus: 'rejected', submittedAt },
+    ]);
+    expect(before.worshipDescription).toBeUndefined();
+    expect(before.videoCaptionMode).toBeUndefined();
+
+    const after = buildMergedProfile(enrichment, [
+      { fieldName: 'worship_description', fieldValue: 'River Church', reviewStatus: 'approved', submittedAt },
+      { fieldName: 'video_caption_mode', fieldValue: 'Church name only', reviewStatus: 'auto_approved', submittedAt },
+    ]);
+    expect(after.worshipDescription).toBe('River Church');
+    expect(after.videoCaptionMode).toBe('Church name only');
+  });
+
   it('puts the corrected public phone and full address ahead of old enrichment', () => {
     const profile = buildMergedProfile(
       { phone: '+49 170 0000000', streetAddress: 'Old Street 1, Frankfurt' } as never,

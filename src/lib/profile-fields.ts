@@ -1,5 +1,7 @@
 import type { ProfileFieldDefinition } from '@/types/gospel';
 
+export const VIDEO_CAPTION_MODES = ['YouTube titles', 'Church name only'];
+
 export const PROFILE_FIELDS: ProfileFieldDefinition[] = [
   {
     name: 'name',
@@ -58,6 +60,24 @@ export const PROFILE_FIELDS: ProfileFieldDefinition[] = [
     points: 10,
     type: 'textarea',
     validation: { minLength: 80, maxLength: 500 },
+  },
+  {
+    name: 'worship_description',
+    label: 'Worship description',
+    hint: 'What can visitors expect during worship? You can also use just your church name.',
+    category: 'bonus',
+    points: 0,
+    type: 'textarea',
+    validation: { minLength: 1, maxLength: 500 },
+  },
+  {
+    name: 'video_caption_mode',
+    label: 'Video titles and captions',
+    hint: 'Choose how current and future videos appear on this page. Your videos on YouTube stay unchanged.',
+    category: 'bonus',
+    points: 0,
+    type: 'select',
+    options: VIDEO_CAPTION_MODES,
   },
   {
     name: 'pastor',

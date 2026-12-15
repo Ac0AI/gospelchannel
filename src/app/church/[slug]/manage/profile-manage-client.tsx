@@ -3,13 +3,14 @@
 import { useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ChurchProfileEdit, ChurchProfileScore, ProfileFieldDefinition } from '@/types/gospel';
-import { getProfileOptionLabel } from '@/lib/profile-fields';
+import { getProfileOptionLabel, VIDEO_CAPTION_MODES } from '@/lib/profile-fields';
 
 interface Props {
   slug: string;
   churchName: string;
   profileScore: ChurchProfileScore;
   mergedProfile: Record<string, unknown>;
+  reviewedWorship?: string;
   edits: ChurchProfileEdit[];
   fields: ProfileFieldDefinition[];
   churchSizeLabels: Record<string, string>;
@@ -21,6 +22,7 @@ export function ProfileManageClient({
   churchName,
   profileScore,
   mergedProfile,
+  reviewedWorship,
   edits,
   fields,
   churchSizeLabels,
@@ -46,6 +48,8 @@ export function ProfileManageClient({
 
   function getFieldValue(fieldName: string): unknown {
     if (fieldName === 'name') return churchName;
+    if (fieldName === 'worship_description') return mergedProfile.worshipDescription ?? reviewedWorship;
+    if (fieldName === 'video_caption_mode') return mergedProfile.videoCaptionMode ?? VIDEO_CAPTION_MODES[0];
     if (fieldName === 'address') {
       const address = mergedProfile.streetAddress;
       if (typeof address !== 'string' || !address.trim()) return undefined;
@@ -385,6 +389,7 @@ function FieldEditor({
       return (
         <div className="mt-2 space-y-2">
           <textarea
+            aria-label={field.label}
             value={String(value ?? '')}
             onChange={e => setValue(e.target.value)}
             placeholder={field.placeholder ?? field.label}
@@ -394,7 +399,9 @@ function FieldEditor({
           />
           <div className="flex justify-between text-xs text-gray-400">
             <span>{String(value ?? '').length}/{field.validation?.maxLength ?? 500} characters</span>
-            <span>Minimum {field.validation?.minLength ?? 80} characters</span>
+            {field.validation?.minLength && (
+              <span>Minimum {field.validation.minLength} {field.validation.minLength === 1 ? 'character' : 'characters'}</span>
+            )}
           </div>
           <EditButtons saving={saving} onSave={() => onSave(value)} onCancel={onCancel} />
         </div>
@@ -404,6 +411,7 @@ function FieldEditor({
       return (
         <div className="mt-2 space-y-2">
           <select
+            aria-label={field.label}
             value={String(value ?? '')}
             onChange={e => setValue(e.target.value)}
             className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"

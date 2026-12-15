@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { getServerUser } from '@/lib/auth/server';
-import { getChurchPageData } from '@/lib/church';
+import { getChurchPagePayloadUncached } from '@/lib/church';
 import { getChurchMembershipForUserAndSlug, getChurchMembershipsForUser } from '@/lib/church-community';
 import { getProfileEditsForChurch } from '@/lib/church-profile';
 import { PROFILE_FIELDS, CHURCH_SIZE_LABELS, DAY_OPTIONS } from '@/lib/profile-fields';
@@ -29,7 +29,7 @@ export default async function ManagePage({ params }: { params: Promise<{ slug: s
   const [membership, memberships, pageData, edits] = await Promise.all([
     getChurchMembershipForUserAndSlug(user.id, slug),
     getChurchMembershipsForUser(user.id),
-    getChurchPageData(slug),
+    getChurchPagePayloadUncached(slug),
     getProfileEditsForChurch(slug),
   ]);
 
@@ -60,6 +60,7 @@ export default async function ManagePage({ params }: { params: Promise<{ slug: s
         churchName={pageData.church.name}
         profileScore={pageData.profileScore}
         mergedProfile={pageData.mergedProfile}
+        reviewedWorship={pageData.enrichment?.officialReview?.facts.worship?.value}
         edits={edits}
         fields={PROFILE_FIELDS}
         churchSizeLabels={CHURCH_SIZE_LABELS}

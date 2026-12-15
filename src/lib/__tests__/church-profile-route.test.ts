@@ -46,9 +46,39 @@ describe('church profile edits', () => {
     expect(revalidateChurchChange).toHaveBeenCalledExactlyOnceWith(churchSlug);
   });
 
-  it('rejects edits without membership', async () => {
+  it.each([
+    ['worship_description', '<b>River Church</b>', 'River Church'],
+    ['worship_description', 'x'.repeat(500), 'x'.repeat(500)],
+    ['video_caption_mode', 'Church name only', 'Church name only'],
+    ['video_caption_mode', 'YouTube titles', 'YouTube titles'],
+  ])('saves an owner’s %s as plain text', async (fieldName, input, fieldValue) => {
+    const response = await POST(request('river-church', fieldName, input));
+    expect(response.status).toBe(200);
+    expect(submitProfileEdit).toHaveBeenCalledWith(expect.objectContaining({
+      churchSlug: 'river-church', submittedBy: 'owner-1', fieldName, fieldValue,
+    }));
+    expect(revalidateChurchChange).toHaveBeenCalledExactlyOnceWith('river-church');
+  });
+
+  it.each([
+    ['worship_description', '<b>  </b>'],
+    ['worship_description', 'x'.repeat(501)],
+    ['worship_description', { value: 'River Church' }],
+    ['video_caption_mode', 'Other'],
+    ['video_caption_mode', ['Church name only']],
+  ] as const)('rejects invalid %s values before saving', async (fieldName, input) => {
+    const response = await POST(request('river-church', fieldName, input));
+    expect(response.status).toBe(400);
+    expect(submitProfileEdit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['phone', '+49 30 1234567'],
+    ['worship_description', 'River Church'],
+    ['video_caption_mode', 'Church name only'],
+  ])('rejects %s edits without membership', async (fieldName, input) => {
     vi.mocked(getChurchMembershipForUserAndSlug).mockResolvedValue(null);
-    const response = await POST(request('established-church', 'phone', '+49 30 1234567'));
+    const response = await POST(request('established-church', fieldName, input));
     expect(response.status).toBe(403);
     expect(submitProfileEdit).not.toHaveBeenCalled();
   });
