@@ -25,6 +25,11 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       {
+        source: "/websites",
+        destination: "/for-churches",
+        permanent: false,
+      },
+      {
         source: "/discover",
         destination: "/church",
         permanent: true,
